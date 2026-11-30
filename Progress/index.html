@@ -1,15 +1,39 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
-<>
+<head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <meta name="theme-color" id="themeColorMeta" content="#ffffff">
-<title>机位进度</title>
+<title>机位状态</title>
+<script>
+  /* 首屏渲染前就定好主题：深色用户刷新时不会再先闪一下白 */
+  (function () {
+    var d = document.documentElement, t = 'light';
+    try {
+      var m = localStorage.getItem('status-tool-theme') || 'system';
+      t = m === 'dark' ? 'dark'
+        : m === 'light' ? 'light'
+        : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    } catch (e) {}
+    d.setAttribute('data-theme', t);
+    var mc = document.getElementById('themeColorMeta');
+    if (mc) mc.setAttribute('content', t === 'dark' ? '#111827' : '#ffffff');
+  })();
+</script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2326344a'/%3E%3Cstop offset='1' stop-color='%23141d2b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Crect x='0.5' y='0.5' width='31' height='31' rx='7.6' fill='none' stroke='%23ffffff' stroke-opacity='0.13' stroke-width='0.9'/%3E%3Crect x='7.3' y='7.3' width='17.4' height='4.6' rx='2.3' fill='%2360a5fa'/%3E%3Crect x='7.3' y='13.7' width='12.2' height='4.6' rx='2.3' fill='%2334d399'/%3E%3Crect x='7.3' y='20.1' width='7.6' height='4.6' rx='2.3' fill='%23fbbf24'/%3E%3C/svg%3E">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
-  input, textarea, select { font-size: 16px; }
-  button { touch-action: manipulation; }
+  html {
+    background: var(--bg);            /* 连根画布一起染色，切换/滚动时不会露出浏览器白底 */
+    color-scheme: light;
+    -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none;
+  }
+  html[data-theme="dark"] { color-scheme: dark; }
+  /* 切主题的那一瞬间关掉所有过渡，避免几十个元素各自用 150ms 渐变、叠出「闪一下」的观感 */
+  html.theme-swap *, html.theme-swap *::before, html.theme-swap *::after { transition: none !important; }
+  input, textarea, select, button { font-size: 16px; }
+  button { touch-action: manipulation; font-family: inherit; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -34,18 +58,13 @@
     --primary-soft: rgba(37, 99, 235, 0.10);
     --primary-on: #ffffff;
     --success: #059669;
-    --success-light: #ecfdf5;
     --danger: #dc2626;
-    --danger-light: #fef2f2;
     --warning: #d97706;
-    --warning-light: #fef3c7;
     --violet: #7c3aed;
-    --violet-light: #f5f3ff;
     --scrollbar-thumb: #cbd5e1;
     --scrollbar-thumb-hover: #94a3b8;
     --shadow: 0 1px 3px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.03);
     --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -2px rgba(0,0,0,0.04);
-    --dropzone-bg: #ffffff;
     --code-bg: #f1f5f9;
   }
 
@@ -64,18 +83,13 @@
     --primary-soft: rgba(96,165,250,0.22);
     --primary-on: #0b1220;
     --success: #34d399;
-    --success-light: rgba(52,211,153,0.18);
     --danger: #f87171;
-    --danger-light: rgba(248,113,113,0.18);
     --warning: #fbbf24;
-    --warning-light: rgba(251,191,36,0.20);
     --violet: #a78bfa;
-    --violet-light: rgba(167,139,250,0.20);
     --scrollbar-thumb: #475569;
     --scrollbar-thumb-hover: #64748b;
     --shadow: 0 1px 3px rgba(0,0,0,0.5);
     --shadow-lg: 0 10px 25px rgba(0,0,0,0.5);
-    --dropzone-bg: #0f172a;
     --code-bg: #0a1224;
   }
 
@@ -87,7 +101,6 @@
     font-size: 14px;
     line-height: 1.5;
     overflow: hidden;
-    transition: background-color 0.15s, color 0.15s;
   }
 
   ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -110,12 +123,29 @@
   .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
   .logo-icon {
     width: 28px; height: 28px;
-    background: var(--primary);
-    border-radius: 6px;
     display: flex; align-items: center; justify-content: center;
-    color: var(--primary-on);
     flex-shrink: 0;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px -2px rgba(37,99,235,.55);
   }
+  .logo-icon svg { display: block; border-radius: 8px; }
+  /* 标题旁的圆形「返回主页」，样式对齐参考站 */
+  .home-btn {
+    margin-left: 2px;
+    width: 30px; height: 30px;
+    border: none; border-radius: 50%;
+    background: var(--panel-hover);
+    color: var(--primary);
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background-color .15s, color .15s, transform .15s;
+  }
+  .home-btn:hover { background: var(--primary); color: #fff; transform: translateY(-1px); }
+  .home-btn:active { transform: translateY(0); }
+  .home-btn.hide { display: none; }
+  [data-tip].home-btn::after { left: 50%; right: auto; transform: translate(-50%, -3px); }
+  [data-tip].home-btn:hover::after { transform: translate(-50%, 0); }
   .header-spacer { flex: 1; }
   .header-actions { display: flex; align-items: center; gap: 4px; }
 
@@ -132,6 +162,7 @@
   .icon-btn:hover { background: var(--panel-hover); color: var(--text); border-color: var(--border); }
   .icon-btn:active { transform: scale(0.97); }
   .icon-btn.hide { display: none; }
+  .icon-btn.alert { color: var(--warning); background: rgba(217,119,6,0.10); }
 
   [data-tip] { position: relative; }
   [data-tip]::after {
@@ -150,7 +181,7 @@
   .map-wrap { position: relative; }
   .map-panel {
     position: absolute; top: calc(100% + 6px); right: 0;
-    width: 264px;
+    width: 268px;
     background: var(--panel);
     border: 1px solid var(--border-hover);
     border-radius: 10px;
@@ -171,90 +202,109 @@
   .map-row select:focus { border-color: var(--primary); }
   .map-tip { font-size: 11px; color: var(--text-muted); margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border); }
 
-  /* ───────── 上传 ───────── */
   .app { height: calc(100% - 52px); display: flex; flex-direction: column; overflow: hidden; }
 
-  .upload-view {
-    flex: 1; overflow: auto; padding: 20px;
-    display: grid; grid-template-columns: 1.15fr 1fr;
-    gap: 16px; min-height: 0;
+  /* ───────── 粘贴页 ───────── */
+  .start-view {
+    flex: 1;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 16px 18px 14px;
+    overflow: auto;
+    min-height: 0;
   }
-  .dropzone {
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    border: 2px dashed var(--border-hover);
-    border-radius: 12px;
-    background: var(--dropzone-bg);
-    padding: 28px 20px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    min-height: 300px;
-  }
-  .dropzone:hover, .dropzone.drag-over { border-color: var(--primary); background: var(--primary-light); }
-  .dropzone-icon { width: 34px; height: 34px; color: var(--text-muted); margin-bottom: 14px; }
-  .dropzone.drag-over .dropzone-icon { color: var(--primary); }
-  .dropzone-title { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
-  .dropzone-sub { font-size: 12.5px; color: var(--text-muted); text-align: center; line-height: 1.7; }
-  .dropzone-actions { display: flex; gap: 8px; margin-top: 16px; }
-  .dropzone button.pick {
-    height: 32px; padding: 0 18px;
-    border-radius: 6px; border: none;
-    background: var(--primary); color: var(--primary-on);
-    font-size: 13px; font-weight: 500; cursor: pointer;
-    transition: background-color 0.15s;
-  }
-  .dropzone button.pick:hover { background: var(--primary-hover); }
-  .dropzone-meta {
-    margin-top: 18px; padding-top: 14px;
-    border-top: 1px dashed var(--border);
-    width: 100%; max-width: 300px;
-    font-size: 11.5px; color: var(--text-muted);
-    text-align: center; line-height: 1.8;
-  }
-  .linkish {
-    color: var(--primary); font-weight: 600; cursor: pointer;
-    background: none; border: none; font-size: 11.5px;
-    padding: 0; font-family: inherit;
-  }
-  .linkish:hover { text-decoration: underline; }
-
-  .paste-card {
+  .start-card {
+    width: 100%;
+    max-width: 1080px;
+    max-height: 720px;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 10px 30px -22px rgba(15,23,42,.45);
     display: flex; flex-direction: column;
-    box-shadow: var(--shadow);
     overflow: hidden;
-    min-height: 300px;
+    flex: 1;
+    min-height: 340px;
   }
-  .paste-head {
-    padding: 12px 14px;
+  .start-note {
+    flex-shrink: 0;
+    margin-top: 10px;
+    font-size: 11.5px; color: var(--text-muted);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .start-note svg { opacity: .7; }
+  .start-head {
+    display: flex; align-items: center; gap: 11px;
+    padding: 13px 16px;
     border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; gap: 8px;
     flex-shrink: 0;
   }
-  .paste-title { font-size: 13.5px; font-weight: 600; }
-  .paste-hint { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
-  .paste-body { flex: 1; padding: 12px; display: flex; flex-direction: column; min-height: 0; }
+  .start-head-icon {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--primary-soft); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .start-head-main { flex: 1; min-width: 0; }
+  .start-title { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .start-hint { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .kbd {
+    display: inline-flex; align-items: center; gap: 2px;
+    font-size: 10.5px; color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .kbd b {
+    font-family: inherit; font-weight: 600; font-size: 10.5px;
+    padding: 2px 6px; border-radius: 4px;
+    border: 1px solid var(--border); border-bottom-width: 2px;
+    background: var(--panel-hover); color: var(--text-secondary);
+  }
+  .start-body { flex: 1; min-height: 0; padding: 14px 16px 14px; display: flex; flex-direction: column; }
   .paste-input {
-    flex: 1; width: 100%; min-height: 140px; resize: none;
+    flex: 1; min-height: 160px;
+    width: 100%;
     border: 1px solid var(--border); border-radius: 8px;
     background: var(--code-bg); color: var(--text);
-    padding: 10px 12px;
+    padding: 12px 14px;
     font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
-    font-size: 12.5px; line-height: 1.7; outline: none;
-    transition: border-color 0.15s, background-color 0.15s;
+    font-size: 12.5px; line-height: 1.75;
+    outline: none; resize: none;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
   }
-  .paste-input:focus { border-color: var(--primary); background: var(--panel); }
+  .paste-input:focus {
+    border-color: var(--primary);
+    background: var(--panel);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+  }
   .paste-input::placeholder { color: var(--text-muted); }
-  .paste-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-shrink: 0; }
+  /* 空态：铺一层极淡的点阵，避免大片空白显得空荡 */
+  .paste-input:placeholder-shown {
+    background-image: radial-gradient(color-mix(in srgb, var(--border) 72%, transparent) 1px, transparent 1px);
+    background-size: 14px 14px;
+    background-position: 9px 10px;
+  }
+  .paste-foot {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
   .paste-foot .spacer { flex: 1; }
-  .paste-count { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .paste-count {
+    font-size: 11.5px; color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .paste-count::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--border-hover); transition: background-color .15s;
+  }
+  .paste-count.has-data { color: var(--text-secondary); }
+  .paste-count.has-data::before { background: var(--success); }
   .btn {
-    height: 30px; padding: 0 12px;
+    height: 32px; padding: 0 14px;
     border: 1px solid var(--border); border-radius: 6px;
     background: var(--panel); color: var(--text-secondary);
-    font-size: 12.5px; font-weight: 500; cursor: pointer;
+    font-size: 13px; font-weight: 500; cursor: pointer;
     display: inline-flex; align-items: center; gap: 5px;
     transition: all 0.15s; white-space: nowrap;
   }
@@ -269,11 +319,18 @@
 
   .overview {
     padding: 16px;
+    width: 100%;
+    max-width: 1112px;     /* 与粘贴页卡片同宽（1080 + 左右 padding），宽屏下整组居中 */
+    margin: 0 auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 12px;
     align-content: start;
-    align-items: start;
+    align-items: stretch;  /* 卡片撑满整行高度：标题同高对齐，机位号在卡片里垂直居中 */
+  }
+  /* 正好 4 个状态时排 2×2，避免 3+1 的空档 */
+  @media (min-width: 1024px) {
+    .overview[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .group-card {
     background: var(--panel);
@@ -301,8 +358,7 @@
   }
   .g-pct { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; width: 44px; text-align: right; flex-shrink: 0; }
   .g-copy {
-    position: absolute; right: 8px; top: 50%;
-    transform: translateY(-50%);
+    flex-shrink: 0;
     width: 24px; height: 24px;
     border: none; border-radius: 5px;
     background: var(--panel-hover);
@@ -315,7 +371,7 @@
   .g-copy:hover { background: var(--primary-soft); color: var(--primary); }
   .g-bar { height: 3px; background: var(--code-bg); margin: 0 14px; border-radius: 2px; overflow: hidden; }
   .g-bar i { display: block; height: 100%; border-radius: 2px; transition: width 0.4s ease; }
-  .g-chips { padding: 12px 14px 14px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
+  .g-chips { padding: 12px 14px 14px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; flex: 1 1 auto; }
   .chip {
     font-family: "SF Mono", Monaco, Consolas, monospace;
     font-size: 12px; font-weight: 600;
@@ -330,7 +386,7 @@
   }
   .chip:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
   .chip:active { transform: scale(0.97); }
-  .chip .sfx { font-size: 11px; opacity: 0.6; letter-spacing: 0.3px; }
+  .chip .sfx { font-size: 11.5px; opacity: 0.72; letter-spacing: 0.2px; }
 
   .t-ok { color: var(--success); } .bg-t-ok { background: var(--success); }
   .t-info { color: var(--primary); } .bg-t-info { background: var(--primary); }
@@ -338,6 +394,22 @@
   .t-danger { color: var(--danger); } .bg-t-danger { background: var(--danger); }
   .t-violet { color: var(--violet); } .bg-t-violet { background: var(--violet); }
   .t-neutral { color: var(--text-muted); } .bg-t-neutral { background: var(--text-muted); }
+
+  /* 列识别失败提示 */
+  .notice {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin: 32px auto; max-width: 460px; width: 100%;
+    padding: 18px 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .notice-icon { color: var(--warning); margin-bottom: 8px; }
+  .notice-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .notice-text { font-size: 12.5px; color: var(--text-muted); line-height: 1.8; }
 
   /* ───────── Toast ───────── */
   #toasts {
@@ -360,17 +432,19 @@
   }
   .toast.ok { border-left-color: var(--success); }
   .toast.err { border-left-color: var(--danger); }
+  .toast.warn { border-left-color: var(--warning); }
   @keyframes toastIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
 
-  @media (max-width: 1000px) {
-    .upload-view { grid-template-columns: 1fr; }
-    .dropzone { min-height: 220px; }
-  }
   @media (max-width: 700px) {
     .header { padding: 0 12px; }
     .logo span { font-size: 14px; }
     .overview { grid-template-columns: 1fr; padding: 10px; }
     .g-copy { opacity: 1; }
+    .start-view { padding: 10px; }
+    .start-card { max-width: 100%; max-height: none; min-height: 0; }
+    .start-body { padding: 12px 12px 12px; }
+    .paste-input { min-height: 220px; }
+    .kbd { display: none; }
   }
 </style>
 </head>
@@ -378,15 +452,28 @@
 
 <div class="header">
   <div class="logo">
-    <div class="logo-icon">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="7" height="7" rx="1.5"/>
-        <rect x="14" y="3" width="7" height="7" rx="1.5"/>
-        <rect x="3" y="14" width="7" height="7" rx="1.5"/>
-        <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+    <div class="logo-icon" aria-hidden="true">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+        <defs>
+          <linearGradient id="lgMark" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#26344a"/>
+            <stop offset="1" stop-color="#141d2b"/>
+          </linearGradient>
+        </defs>
+        <rect width="32" height="32" rx="8" fill="url(#lgMark)"/>
+        <rect x="0.5" y="0.5" width="31" height="31" rx="7.6" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="0.9"/>
+        <rect x="7.3" y="7.3" width="17.4" height="4.6" rx="2.3" fill="#60a5fa"/>
+        <rect x="7.3" y="13.7" width="12.2" height="4.6" rx="2.3" fill="#34d399"/>
+        <rect x="7.3" y="20.1" width="7.6" height="4.6" rx="2.3" fill="#fbbf24"/>
       </svg>
     </div>
-    <span>机位进度</span>
+    <span>机位状态</span>
+    <button class="home-btn hide" id="btnHome" data-tip="返回主页" aria-label="返回主页">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 11.5 12 4l9 7.5"/>
+        <path d="M5 10.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9.5"/>
+      </svg>
+    </button>
   </div>
   <div class="header-spacer"></div>
   <div class="header-actions">
@@ -404,12 +491,6 @@
         <div class="map-tip">自动识别结果，不对可在此手动调整</div>
       </div>
     </div>
-    <button class="icon-btn hide" id="btnHome" data-tip="重新上传">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 11.5 12 4l9 7.5"/>
-        <path d="M5 10.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9.5"/>
-      </svg>
-    </button>
     <button class="icon-btn" id="btnTheme" data-tip="切换主题">
       <svg id="iconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
         <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
@@ -419,42 +500,42 @@
       </svg>
     </button>
   </div>
-  <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv,.txt" style="display:none;">
 </div>
 
 <div class="app">
-  <!-- 上传 -->
-  <div class="upload-view" id="uploadView">
-    <div class="dropzone" id="dropzone">
-      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-        <polyline points="17 8 12 3 7 8"/>
-        <line x1="12" y1="3" x2="12" y2="15"/>
-      </svg>
-      <div class="dropzone-title">点击选择或拖拽文件导入</div>
-      <div class="dropzone-sub">支持 .xlsx / .xls / .csv<br>自动识别「机位号」与「状态」列</div>
-      <div class="dropzone-actions">
-        <button class="pick" id="btnPick">选择文件</button>
+  <!-- 粘贴 -->
+  <div class="start-view" id="startView">
+    <div class="start-card">
+      <div class="start-head">
+        <div class="start-head-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="7" y="4" width="10" height="4" rx="1.2"/>
+            <path d="M9 4V3.2A1.2 1.2 0 0 1 10.2 2h3.6A1.2 1.2 0 0 1 15 3.2V4"/>
+            <path d="M7 6H5.6A1.6 1.6 0 0 0 4 7.6v11.8A1.6 1.6 0 0 0 5.6 21h12.8a1.6 1.6 0 0 0 1.6-1.6V7.6A1.6 1.6 0 0 0 18.4 6H17"/>
+            <path d="M8 11h8M8 15h5"/>
+          </svg>
+        </div>
+        <div class="start-head-main">
+          <div class="start-title">粘贴表格数据</div>
+          <div class="start-hint">Excel 里选中区域复制，回到这里直接粘贴；两个 sheet 可以一起粘</div>
+        </div>
+        <div class="kbd"><b>Ctrl</b><b>V</b></div>
       </div>
-      <div class="dropzone-meta">
-        <button class="linkish" id="btnSample">加载示例数据</button>
-      </div>
-    </div>
-
-    <div class="paste-card">
-      <div class="paste-head">
-        <div class="paste-title">粘贴表格</div>
-        <div class="paste-hint">从 Excel 复制后粘贴到下方</div>
-      </div>
-      <div class="paste-body">
-        <textarea class="paste-input" id="pasteInput" spellcheck="false" placeholder="在 Excel 中选中区域 → Ctrl+C → 点这里 Ctrl+V"></textarea>
+      <div class="start-body">
+        <textarea class="paste-input" id="pasteInput" spellcheck="false" placeholder="序号&#9;机位号&#9;状态&#10;1&#9;903&#9;连续超过2周正常运行&#10;2&#9;904&#9;连续超过2周正常运行&#10;3&#9;940&#9;在线测试中"></textarea>
         <div class="paste-foot">
           <span class="paste-count" id="pasteCount">0 行</span>
           <div class="spacer"></div>
-          <button class="btn" id="btnClearPaste">清空</button>
-          <button class="btn btn-primary" id="btnParsePaste">解析</button>
+          <button class="btn" id="btnClear">清空</button>
+          <button class="btn btn-primary" id="btnParse">解析</button>
         </div>
       </div>
+    </div>
+    <div class="start-note">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+      </svg>
+      只在本地浏览器里解析，不联网、不上传
     </div>
   </div>
 
@@ -466,14 +547,13 @@
 
 <div id="toasts"></div>
 
-<script src="xlsx.full.min.js"></script>
 <script>
 /* ============================================================
-   机位状态分布 —— 只输出「状态 + 台数 + 占比 + 机位号」
+   机位状态分布 —— 粘贴表格，只输出「状态 + 个数 + 占比 + 机位号」
    ============================================================ */
 
 const $ = id => document.getElementById(id);
-const state = { headers: [], rows: [], idCol: -1, statusCol: -1 };
+const state = { headers: [], rows: [], idCol: -1, statusCol: -1, needsPick: false };
 
 /* ---------------- 主题 ---------------- */
 const theme = {
@@ -485,9 +565,14 @@ const theme = {
   },
   apply() {
     const t = this.effective;
-    document.documentElement.dataset.theme = t;
-    document.documentElement.style.colorScheme = t;
-    document.documentElement.style.background = 'var(--bg)';
+    const d = document.documentElement;
+    if (d.dataset.theme !== t) {
+      // 先锁掉过渡再换色：所有颜色在同一帧内落定，不会出现「半深半浅」的中间态
+      d.classList.add('theme-swap');
+      d.dataset.theme = t;
+      void d.offsetHeight;                      // 强制同步一次样式计算
+      setTimeout(() => d.classList.remove('theme-swap'), 80);
+    }
     const mc = document.querySelector('meta[name="theme-color"]');
     if (mc) mc.content = t === 'dark' ? '#111827' : '#ffffff';
     $('iconSun').style.display = t === 'dark' ? 'block' : 'none';
@@ -502,7 +587,7 @@ const theme = {
 /* ---------------- 工具 ---------------- */
 function toast(msg, type = '') {
   const d = document.createElement('div');
-  d.className = 'toast ' + ({ ok: 'ok', err: 'err' }[type] || '');
+  d.className = 'toast ' + ({ ok: 'ok', err: 'err', warn: 'warn' }[type] || '');
   d.textContent = msg;
   $('toasts').appendChild(d);
   setTimeout(() => {
@@ -510,7 +595,7 @@ function toast(msg, type = '') {
     d.style.opacity = '0';
     d.style.transform = 'translateX(16px)';
     setTimeout(() => d.remove(), 260);
-  }, 2200);
+  }, 2400);
 }
 
 const ESC_RE = /[&<>"']/g;
@@ -518,7 +603,6 @@ const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 function esc(s) {
   return String(s === null || s === undefined ? '' : s).replace(ESC_RE, c => ESC_MAP[c]);
 }
-
 function cellText(v) {
   if (v === null || v === undefined) return '';
   return String(v).trim();
@@ -550,13 +634,29 @@ function statusTone(status) {
   if (toneCache.has(status)) return toneCache.get(status);
   const s = String(status);
   let tone;
-  if (/连续|正常|通过|已完成/i.test(s)) tone = 'ok';
-  else if (/在线|测试中|进行中|运行中|测试/i.test(s)) tone = 'info';
-  else if (/未开始|未启动|待|排队|准备/i.test(s)) tone = 'warn';
-  else if (/故障|异常|离线|停用|失败|错误|不可用/i.test(s)) tone = 'danger';
+  if (/未开始|未启动|未测试|未完成|未通过|尚未|待|排队|准备/.test(s)) tone = 'warn';
+  else if (/连续|正常|通过|已完成|完成/.test(s)) tone = 'ok';
+  else if (/故障|异常|停用|失败|错误|不可用|损坏|中断/.test(s)) tone = 'danger';
+  else if (/在线|离线|测试|进行中|运行中|调试/.test(s)) tone = 'info';
   else tone = TONES[toneCache.size % TONES.length];
   toneCache.set(status, tone);
   return tone;
+}
+
+/* ---------------- 卡片排列顺序 ----------------
+   按业务上的状态先后排：在线测试中 → 连续超过2周正常运行 → 离线测试中，
+   其余状态（未开始、故障等）排在后面，同档再按数量从多到少。 */
+const STATUS_RANK = [
+  { re: /在线/, rank: 0 },
+  { re: /连续|正常|通过|已完成|完成/, rank: 1 },
+  { re: /离线/, rank: 2 },
+  { re: /未开始|未启动|未测试|未完成|尚未|待|排队|准备/, rank: 3 },
+  { re: /故障|异常|停用|失败|错误|不可用|损坏|中断/, rank: 4 },
+];
+function statusRank(status) {
+  const s = String(status);
+  for (const rule of STATUS_RANK) if (rule.re.test(s)) return rule.rank;
+  return 5;
 }
 
 /* ---------------- 机位号自然排序 ---------------- */
@@ -571,11 +671,9 @@ function cmpId(a, b) {
   return ka[1] < kb[1] ? -1 : ka[1] > kb[1] ? 1 : 0;
 }
 
-/* ---------------- 解析 ---------------- */
-function splitLines(t) { return t.replace(/\r\n?/g, '\n').split('\n'); }
-
+/* ---------------- 解析粘贴文本 ---------------- */
 function detectDelimiter(text) {
-  const sample = text.split('\n').slice(0, 5).join('\n');
+  const sample = text.slice(0, 4000);
   if (sample.includes('\t')) return '\t';
   const commas = (sample.match(/,/g) || []).length;
   const semis = (sample.match(/;/g) || []).length;
@@ -583,114 +681,269 @@ function detectDelimiter(text) {
   return commas > 0 ? ',' : '\t';
 }
 
-function parseDelimitedLine(line, delim) {
-  if (delim === '\t' || delim === ';') return line.split(delim).map(s => s.trim());
-  const out = []; let cur = '', inQ = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+/* 整体扫描式解析：引号内的换行、分隔符都算单元格内容。
+   Excel 复制含换行的单元格（如「工作内容」）时会加英文引号，
+   按 \n 硬切会把一行拆成十几行，导致列错位。 */
+let PARSE_QUOTED = true;   // 本次粘贴里是否出现过引号包裹的单元格
+
+function parseDelimited(text, delim) {
+  const rows = [];
+  let row = [], cur = '', inQ = false, sawQuote = false;
+  const n = text.length;
+  for (let i = 0; i < n; i++) {
+    const ch = text[i];
     if (inQ) {
-      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
-      else cur += ch;
-    } else {
-      if (ch === '"') inQ = true;
-      else if (ch === ',') { out.push(cur.trim()); cur = ''; }
-      else cur += ch;
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = false;
+      } else if (ch === '\r') {
+        if (text[i + 1] === '\n') i++;
+        cur += '\n';
+      } else cur += ch;
+      continue;
     }
+    if (ch === '"' && cur.trim() === '') { inQ = true; sawQuote = true; cur = ''; continue; }
+    if (ch === delim) { row.push(cur.trim()); cur = ''; continue; }
+    if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur.trim()); cur = '';
+      if (row.some(c => c !== '')) rows.push(row);
+      row = [];
+      continue;
+    }
+    cur += ch;
   }
-  out.push(cur.trim());
-  return out;
+  row.push(cur.trim());
+  if (row.some(c => c !== '')) rows.push(row);
+  PARSE_QUOTED = sawQuote;
+  return rows;
 }
 
-function textToMatrix(text) {
-  const delim = detectDelimiter(text);
-  return splitLines(text).filter(l => l.trim() !== '').map(l => parseDelimitedLine(l, delim));
-}
+function textToMatrix(text) { return parseDelimited(text, detectDelimiter(text)); }
 
-function normHeader(s) { return String(s).toLowerCase().replace(/[\s_\-（）()【】[\]]/g, ''); }
+/* ---------------- 列识别 ---------------- */
+function normHeader(s) { return String(s).toLowerCase().replace(/[\s_\-（）()【】[\]:：]/g, ''); }
+
+const ID_LIKE = /^[0-9A-Za-z][0-9A-Za-z\-_/.]{0,11}$/;      // 903 / 943R / CMB-01
+const SENTENCE = /[：:，,。；;、\n]/;                          // 长句特征
+const STATUS_WORDS = /测试|运行|正常|故障|异常|离线|在线|完成|未开始|待|停用|进行中|调试|排队|准备|通过|失败|暂停|维护/;
+
+/* 1、2、3…… 连续整数列 = 序号，不是机位号 */
+function looksSequential(vals) {
+  if (vals.length < 3) return false;
+  const nums = vals.map(v => (String(v).trim() === '' ? NaN : Number(v)));
+  if (nums.some(n => !Number.isInteger(n))) return false;
+  if (nums[0] !== 1) return false;
+  for (let i = 1; i < nums.length; i++) if (nums[i] !== nums[i - 1] + 1) return false;
+  return true;
+}
 
 function detectColumns(headers, rows) {
   const nh = headers.map(normHeader);
-  let idCol = nh.findIndex(h => /机位|座位|工位|席位|位置|编号|station|seat|computer|pc/.test(h));
-  let statusCol = nh.findIndex(h => /状态|情况|进度|status|state|stage/.test(h));
-  const seqCol = nh.findIndex(h => /序号|序|index|#/.test(h));
-
   const colVals = i => rows.map(r => cellText(r[i])).filter(v => v !== '');
   const uniq = arr => new Set(arr).size;
 
+  // ① 表头关键词优先
+  let idCol = nh.findIndex(h => /^(机位号?|座位|工位|席位|位置|设备号?|station|seat|pc)$/.test(h));
+  if (idCol < 0) idCol = nh.findIndex(h => /机位|座位|工位|席位|station|seat/.test(h));
+  let statusCol = nh.findIndex(h => /^(状态|当前状态|测试状态|使用情况|情况|进度|阶段|结果|status|state)$/.test(h));
+  if (statusCol < 0) statusCol = nh.findIndex(h => /状态|使用情况|进度|status|^state$/.test(h));
+
+  // ② 机位号：靠内容打分（短、唯一、形如编号）
   if (idCol < 0) {
-    let best = -1, bestScore = -1;
+    let best = -1, bestScore = 0.35;
     headers.forEach((_, i) => {
+      if (i === statusCol) return;
       const vals = colVals(i);
       if (!vals.length) return;
-      const hit = vals.filter(v => /^\d{2,5}[A-Za-z]{0,2}$/.test(v)).length / vals.length;
-      const score = hit * 2 + uniq(vals) / vals.length - (i === seqCol ? 0.6 : 0);
-      if (score > bestScore) { bestScore = score; best = i; }
+      const like = vals.filter(v => ID_LIKE.test(v)).length / vals.length;
+      const short = vals.filter(v => v.length <= 10).length / vals.length;
+      const sc = like * 1.6 + short * 0.4 + uniq(vals) / vals.length * 0.6
+        - (vals.filter(v => SENTENCE.test(v)).length / vals.length) * 2
+        - (looksSequential(vals) ? 3 : 0);
+      if (sc > bestScore) { bestScore = sc; best = i; }
     });
     idCol = best;
   }
+
+  // ③ 状态列：表头没命中时按内容打分
   if (statusCol < 0) {
-    let best = -1, bestScore = -1;
+    let best = -1, bestScore = -Infinity;
     headers.forEach((_, i) => {
       if (i === idCol) return;
+      // 明显的「内容/备注/说明」类字段，绝不可能是状态
+      if (/内容|备注|说明|问题|详情|描述|remark|note|desc|comment/i.test(nh[i])) return;
       const vals = colVals(i);
       if (!vals.length) return;
       const d = uniq(vals);
-      if (d > 12) return;
-      const cn = vals.filter(v => /[\u4e00-\u9fa5a-zA-Z]/.test(v)).length / vals.length;
-      const score = cn * 2 - d / 10;
-      if (score > bestScore) { bestScore = score; best = i; }
+      const avg = vals.reduce((s, v) => s + v.length, 0) / vals.length;
+      const punct = vals.filter(v => SENTENCE.test(v)).length / vals.length;
+      const numOnly = vals.filter(v => /^\d+(\.\d+)?$/.test(v)).length / vals.length;
+      const semantic = vals.filter(v => STATUS_WORDS.test(v)).length / vals.length;
+      const rep = d / vals.length;
+      if (d > 20) return;              // 取值太多，不像状态
+      if (avg > 16) return;            // 一整句话，是说明/工作内容
+      if (punct > 0.2) return;         // 带标点的长句
+      if (numOnly > 0.8) return;       // 纯数字列（序号/日期）
+      if (looksSequential(vals)) return;
+      // 小表里状态各不相同很正常，所以「重复度」只做加分项，不做一票否决
+      const sc = (20 - Math.min(d, 20)) * 0.4
+        + (1 - rep) * 4
+        + semantic * 8
+        + (vals.filter(v => /[\u4e00-\u9fa5]/.test(v)).length / vals.length) * 1.5
+        - Math.max(0, avg - 6) * 1.2
+        - (d === 1 ? 3 : 0);
+      if (sc > bestScore) { bestScore = sc; best = i; }
     });
-    statusCol = best;
+    statusCol = bestScore >= 4 ? best : -1;   // 分数太低就不猜，交给用户指定
   }
-  if (idCol < 0) idCol = headers.length > 1 ? 1 : 0;
-  if (statusCol < 0 || statusCol === idCol) statusCol = headers.length - 1;
+
+  if (idCol < 0) idCol = 0;
   return { idCol, statusCol };
 }
 
-function buildFromMatrix(matrix) {
+/* ---------------- 建表 ---------------- */
+const HEADER_WORDS = /^(序号|编号|机位号?|座位|座位编号|工位|席位|位置|状态|当前状态|测试状态|使用情况|跟进人员|负责人|负责人姓名|姓名|人员|备注|日期|时间|工作内容|内容|说明|进展|结果|部门|机型|设备号?|status|state|station|seat|name|note|id|no)$/i;
+
+function headerHits(row) {
+  const cells = row.map(cellText).filter(v => v !== '');
+  if (cells.length < 2) return 0;
+  const hit = cells.filter(v => HEADER_WORDS.test(v)).length;
+  if (hit >= 2) return hit;                                    // 多个表头词，直接算表头（列多时占比会很低）
+  return hit === 1 && hit / cells.length >= 0.5 ? 1 : 0;        // 只有一个词时要求它占多数，避免数据行误判
+}
+
+/* 首行像表头：上面写「机位号/状态」，下面全是数字或短编号 */
+function looksLikeHeaderByType(rows, cols) {
+  const r0 = rows[0] || [];
+  let score = 0;
+  for (let c = 0; c < cols; c++) {
+    const v = cellText(r0[c]);
+    if (!v) continue;
+    const rest = rows.slice(1, 16).map(r => cellText(r[c])).filter(x => x !== '');
+    if (rest.length < 3) continue;
+    const restNum = rest.filter(x => /^\d+(\.\d+)?$/.test(x)).length / rest.length;
+    const vNum = /^\d+(\.\d+)?$/.test(v);
+    if (!vNum && restNum > 0.7) score += 2;     // 文字表头 + 下面全数字
+    else if (vNum && restNum < 0.4) score += 1; // 数字表头 + 下面非数字
+  }
+  return score >= 2;
+}
+
+/* 这一行像不像「一行新数据」的开头（序号 + 机位号 / 机位号 + 状态）。
+   用来区分「新的一行」和「上一行被换行符拆出来的残片」。 */
+function looksRowStart(line) {
+  const a = cellText(line[0]), b = cellText(line[1]);
+  if (!a) return false;
+  if (/^\d{1,5}$/.test(a) && b && ID_LIKE.test(b) && b.length <= 10) return true;
+  if (/^\d{1,5}$/.test(a) && b && STATUS_WORDS.test(b)) return true;
+  if (ID_LIKE.test(a) && /\d/.test(a) && b && STATUS_WORDS.test(b)) return true;
+  return false;
+}
+
+/* 有些复制来源（网页表格、部分阅读器、WPS 另存）不会给含换行的单元格加引号，
+   于是一个逻辑行被拆成好几条「残行」，列全部左移。
+   这里把残行按列数上限缝回上一个逻辑行。 */
+function stitchRows(lines, nCols) {
+  const out = [];
+  for (const line of lines) {
+    if (!out.length) { out.push(line.slice()); continue; }
+    const prev = out[out.length - 1];
+    const tail = line.length === 1 && !looksRowStart(line);
+    const merged = prev.length + line.length - 1;
+    const fits = prev.length < nCols && merged <= nCols;
+    if (tail && prev.length >= nCols) {
+      // 换行落在最后一列：直接接到上一行末尾
+      prev[prev.length - 1] = cellText(prev[prev.length - 1]) + '\n' + cellText(line[0]);
+    } else if (!looksRowStart(line) && fits) {
+      prev[prev.length - 1] = cellText(prev[prev.length - 1]) + '\n' + cellText(line[0]);
+      for (let i = 1; i < line.length; i++) prev.push(line[i]);
+    } else {
+      out.push(line.slice());
+    }
+  }
+  return out;
+}
+
+function buildFromMatrix(matrix, meta) {
   const rows = matrix.filter(r => r.some(c => cellText(c) !== ''));
   if (!rows.length) throw new Error('没有解析到数据');
 
-  let headerIdx = 0;
-  for (let i = 0; i < rows.length; i++) {
-    if (rows[i].filter(c => cellText(c) !== '').length >= 2) { headerIdx = i; break; }
-  }
-  const rawHeader = rows[headerIdx];
-  const cols = Math.max(...rows.map(r => r.length));
-  const headers = [];
-  for (let i = 0; i < cols; i++) {
-    const h = cellText(rawHeader[i]);
-    headers.push(h !== '' ? h : '列' + (i + 1));
+  const quoted = meta && typeof meta.quoted === 'boolean' ? meta.quoted : PARSE_QUOTED;
+
+  // 表头行：可能有多段（两个 sheet 前后粘在一起），整块扫一遍
+  const hdrIdx = [];
+  for (let i = 0; i < rows.length; i++) if (headerHits(rows[i]) >= 2) hdrIdx.push(i);
+  if (!hdrIdx.length) {
+    const wide = Math.max(...rows.map(r => r.length));
+    if (looksLikeHeaderByType(rows, wide)) hdrIdx.push(0);
   }
 
-  let dataRows = rows.slice(headerIdx + 1);
-  if (rawHeader.slice(0, cols).every(c => { const v = cellText(c); return v === '' || /^\d+$/.test(v); })) {
-    for (let i = 0; i < cols; i++) headers[i] = '列' + (i + 1);
-    dataRows = rows.slice(headerIdx);
+  const blocks = hdrIdx.length
+    ? hdrIdx.map((s, k) => ({ header: rows[s], lines: rows.slice(s + 1, k + 1 < hdrIdx.length ? hdrIdx[k + 1] : rows.length) }))
+    : [{ header: null, lines: rows }];
+
+  let headers = null;
+  let raw = [];
+  blocks.forEach(b => {
+    const wide = Math.max(b.header ? b.header.length : 0, ...b.lines.map(r => r.length));
+    // 只有「没带引号」的粘贴才会出现残行，带引号时解析已经对齐，别乱缝
+    const lines = quoted ? b.lines : stitchRows(b.lines, wide);
+    raw = raw.concat(lines);
+    if (!headers) headers = b.header ? b.header.slice() : null;
+  });
+
+  const cols = Math.max(1, ...raw.map(r => r.length), headers ? headers.length : 0);
+  if (!headers) headers = [];
+  const headerCells = [];
+  for (let i = 0; i < cols; i++) {
+    const h = headers[i] ? cellText(headers[i]) : '';
+    headerCells.push(h !== '' ? h : '列' + (i + 1));
   }
-  dataRows = dataRows.map(r => { const a = []; for (let i = 0; i < cols; i++) a.push(cellText(r[i])); return a; });
+  headers = headerCells;
+
+  let dataRows = raw.map(r => { const a = []; for (let i = 0; i < cols; i++) a.push(cellText(r[i])); return a; });
+  // 一次粘贴里可能叠了好几段表格（比如两个 sheet 前后粘在一起），
+  // 段间重复出现的表头行要去掉，否则会多出一张「机位号/状态」的假卡片
+  dataRows = dataRows.filter(r => r.filter(v => v !== '' && HEADER_WORDS.test(v)).length < 2);
   if (!dataRows.length) throw new Error('表格中没有数据行');
 
-  const { idCol, statusCol } = detectColumns(headers, dataRows);
+  let { idCol, statusCol } = detectColumns(headers, dataRows);
+
+  // 兜底：状态列的取值不该是句子。万一「工作内容/备注」被误当成状态，
+  // 宁可显示「请手动指定」，也不要吐出一堆垃圾卡片。
+  if (statusCol >= 0) {
+    const vals = dataRows.map(r => cellText(r[statusCol])).filter(v => v !== '');
+    const bad = vals.filter(v => SENTENCE.test(v) || v.length > 18).length;
+    if (vals.length >= 4 && bad / vals.length > 0.2) statusCol = -1;
+  }
+
   state.headers = headers;
   state.rows = dataRows;
   state.idCol = idCol;
   state.statusCol = statusCol;
+  state.needsPick = statusCol < 0;
 }
 
 /* ---------------- 聚合 ---------------- */
 function buildGroups() {
+  if (state.statusCol < 0 || state.idCol < 0) return [];
   const map = new Map();
   state.rows.forEach(row => {
-    const st = cellText(row[state.statusCol]) || '（空状态）';
     const id = cellText(row[state.idCol]);
+    const raw = cellText(row[state.statusCol]);
+    if (!id && !raw) return;                      // 整行空，跳过
+    const st = raw || '（空状态）';
     if (!map.has(st)) map.set(st, []);
     map.get(st).push(id);
   });
   const groups = [...map.entries()].map(([status, ids]) => ({
     status, ids: ids.slice().sort(cmpId), count: ids.length, tone: statusTone(status),
   }));
-  groups.sort((a, b) => b.count - a.count || cmpId(a.status, b.status));
+  // 先按状态在业务里的先后，再按数量降序
+  groups.sort((a, b) => statusRank(a.status) - statusRank(b.status)
+                     || b.count - a.count
+                     || cmpId(a.status, b.status));
   return groups;
 }
 
@@ -702,15 +955,33 @@ function chipHtml(id) {
 }
 
 function render() {
+  if (state.needsPick) {
+    $('overview').innerHTML = `<div class="notice">
+      <div class="notice-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="16.5" x2="12" y2="16.6"/>
+        </svg>
+      </div>
+      <div class="notice-title">没有识别到「状态」列</div>
+      <div class="notice-text">粘贴的数据里没有找到能当作状态的一列（短、会重复、不带标点）。<br>请点右上角的字段按钮，手动指定哪一列是状态。</div>
+    </div>`;
+    $('btnMap').classList.add('alert');
+    // 延后一拍再展开：避免被同一次点击的「点外部收起」逻辑立刻关掉
+    setTimeout(() => { $('mapPanel').hidden = false; }, 0);
+    return;
+  }
+  $('btnMap').classList.remove('alert');
+
   const groups = buildGroups();
   const total = groups.reduce((s, g) => s + g.count, 0);
+  $('overview').dataset.count = groups.length;
   $('overview').innerHTML = groups.map(g => {
     const pct = total ? g.count / total * 100 : 0;
     return `<div class="group-card">
       <div class="group-head">
         <span class="g-dot bg-t-${g.tone}"></span>
         <span class="g-name" title="${esc(g.status)}">${esc(g.status)}</span>
-        <span class="g-count t-${g.tone}">${g.count} 台</span>
+        <span class="g-count t-${g.tone}">${g.count} 个</span>
         <span class="g-pct">${pct.toFixed(1)}%</span>
         <button class="g-copy" data-copy="${esc(g.ids.join('\n'))}" title="复制该状态全部机位号">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
@@ -736,12 +1007,14 @@ function render() {
 function renderMapping() {
   $('selId').innerHTML = state.headers.map((h, i) =>
     `<option value="${i}"${i === state.idCol ? ' selected' : ''}>${esc(h)}</option>`).join('');
-  $('selStatus').innerHTML = state.headers.map((h, i) =>
-    `<option value="${i}"${i === state.statusCol ? ' selected' : ''}>${esc(h)}</option>`).join('');
+  $('selStatus').innerHTML = `<option value="-1"${state.statusCol < 0 ? ' selected' : ''}>— 请选择 —</option>` +
+    state.headers.map((h, i) =>
+      `<option value="${i}"${i === state.statusCol ? ' selected' : ''}>${esc(h)}</option>`).join('');
 }
 
+/* ---------------- 视图 ---------------- */
 function showResult() {
-  $('uploadView').style.display = 'none';
+  $('startView').style.display = 'none';
   $('resultView').classList.add('show');
   $('btnHome').classList.remove('hide');
   $('btnMap').classList.remove('hide');
@@ -749,107 +1022,35 @@ function showResult() {
   render();
 }
 
-function showUpload() {
+function showStart() {
   $('mapPanel').hidden = true;
   $('resultView').classList.remove('show');
-  $('uploadView').style.display = '';
+  $('startView').style.display = '';
   $('btnHome').classList.add('hide');
   $('btnMap').classList.add('hide');
   state.rows = [];
+  $('pasteInput').focus();
 }
 
-/* ---------------- 文件 / 粘贴 ---------------- */
-const CDN_XLSX = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-
-function ensureXLSX() {
-  if (window.XLSX) return Promise.resolve(true);
-  return new Promise(res => {
-    const s = document.createElement('script');
-    s.src = CDN_XLSX;
-    s.onload = () => res(!!window.XLSX);
-    s.onerror = () => res(false);
-    document.head.appendChild(s);
-  });
-}
-
-async function handleFile(file) {
-  const name = (file.name || 'data').toLowerCase();
-  try {
-    if (name.endsWith('.csv') || name.endsWith('.txt')) {
-      const matrix = textToMatrix(await file.text());
-      if (!matrix.length) throw new Error('文件为空');
-      buildFromMatrix(matrix);
-      showResult();
-      return;
-    }
-    if (!await ensureXLSX()) {
-      toast('Excel 解析库加载失败，请改用「粘贴表格」或 CSV', 'err');
-      return;
-    }
-    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-    let matrix = null;
-    for (const sn of wb.SheetNames) {
-      const m = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', blankrows: false });
-      if (m && m.some(r => r.some(c => String(c).trim() !== ''))) { matrix = m; break; }
-    }
-    if (!matrix) throw new Error('工作簿里没有可用数据');
-    buildFromMatrix(matrix);
-    showResult();
-  } catch (e) {
-    console.error(e);
-    toast('解析失败：' + (e.message || e), 'err');
-  }
-}
-
+/* ---------------- 解析入口 ---------------- */
 function parsePaste() {
   const text = $('pasteInput').value;
   if (!text.trim()) { toast('请先粘贴表格内容', 'err'); return; }
   try {
-    const matrix = textToMatrix(text);
-    if (!matrix.length) throw new Error('没有解析到数据');
-    buildFromMatrix(matrix);
+    buildFromMatrix(textToMatrix(text));
     showResult();
+    if (state.needsPick) toast('没找到状态列，请点右上角字段按钮指定', 'warn');
   } catch (e) {
     toast('解析失败：' + (e.message || e), 'err');
   }
 }
 
-function updatePasteCount() {
+function updateCount() {
   const v = $('pasteInput').value;
-  $('pasteCount').textContent = (v.trim() ? splitLines(v).filter(l => l.trim() !== '').length : 0) + ' 行';
+  const rows = v.trim() ? textToMatrix(v).length : 0;
+  $('pasteCount').textContent = rows + ' 行';
+  $('pasteCount').classList.toggle('has-data', rows > 0);
 }
-
-const SAMPLE = `序号\t机位号\t状态
-1\t903\t连续超过2周正常运行
-2\t904\t连续超过2周正常运行
-3\t905\t连续超过2周正常运行
-4\t906\t连续超过2周正常运行
-5\t907\t连续超过2周正常运行
-6\t908\t连续超过2周正常运行
-7\t909\t连续超过2周正常运行
-8\t940\t在线测试中
-9\t941\t在线测试中
-10\t942\t在线测试中
-11\t943\t在线测试中
-12\t943R\t在线测试中
-13\t943L\t在线测试中
-14\t944\t在线测试中
-15\t945\t在线测试中
-16\t946R\t在线测试中
-17\t946L\t在线测试中
-18\t947\t连续超过2周正常运行
-19\t948L\t在线测试中
-20\t948R\t在线测试中
-21\t949\t连续超过2周正常运行
-22\t950\t连续超过2周正常运行
-23\t960\t在线测试中
-24\t975\t在线测试中
-25\t883\t未开始测试
-26\t884\t未开始测试
-27\t885\t未开始测试
-28\t886\t未开始测试
-29\t887\t未开始测试
-30\t890\t在线测试中`;
 
 /* ---------------- 事件 ---------------- */
 function bind() {
@@ -859,59 +1060,45 @@ function bind() {
     if (theme.mode === 'system') theme.apply();
   });
 
-  $('btnHome').onclick = () => { showUpload(); $('pasteInput').value = ''; updatePasteCount(); };
+  $('btnHome').onclick = () => { showStart(); $('pasteInput').value = ''; updateCount(); };
+  $('pasteInput').addEventListener('input', updateCount);
+  $('btnParse').onclick = parsePaste;
+  $('btnClear').onclick = () => { $('pasteInput').value = ''; updateCount(); $('pasteInput').focus(); };
 
-  const fi = $('fileInput');
-  $('btnPick').onclick = e => { e.stopPropagation(); fi.click(); };
-  $('dropzone').onclick = () => fi.click();
-  fi.onchange = e => { const f = e.target.files && e.target.files[0]; if (f) handleFile(f); fi.value = ''; };
-
-  const dz = $('dropzone');
-  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => {
-    e.preventDefault(); e.stopPropagation(); dz.classList.add('drag-over');
-  }));
-  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => {
-    e.preventDefault(); e.stopPropagation();
-    if (ev === 'dragleave' && dz.contains(e.relatedTarget)) return;
-    dz.classList.remove('drag-over');
-  }));
-  dz.addEventListener('drop', e => {
-    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) handleFile(f);
-  });
-  window.addEventListener('dragover', e => e.preventDefault());
-  window.addEventListener('drop', e => e.preventDefault());
-
-  $('pasteInput').addEventListener('input', updatePasteCount);
-  $('btnParsePaste').onclick = parsePaste;
-  $('btnClearPaste').onclick = () => { $('pasteInput').value = ''; updatePasteCount(); $('pasteInput').focus(); };
-  $('btnSample').onclick = e => {
-    e.stopPropagation();
-    $('pasteInput').value = SAMPLE;
-    updatePasteCount();
+  // 粘贴后自动解析
+  $('pasteInput').addEventListener('paste', () => setTimeout(() => {
+    updateCount();
     parsePaste();
-  };
+  }, 0));
 
+  // 在结果页也能直接再粘一份
   document.addEventListener('paste', e => {
-    if (!$('resultView').classList.contains('show') && document.activeElement !== $('pasteInput')) {
+    if ($('resultView').classList.contains('show')) {
       const t = e.clipboardData && e.clipboardData.getData('text');
       if (t && t.trim()) {
+        e.preventDefault();
         $('pasteInput').value = t;
-        updatePasteCount();
+        updateCount();
         parsePaste();
       }
     }
   });
 
+  // 字段映射
   $('btnMap').onclick = e => { e.stopPropagation(); $('mapPanel').hidden = !$('mapPanel').hidden; };
   $('mapPanel').onclick = e => e.stopPropagation();
   document.addEventListener('click', () => { $('mapPanel').hidden = true; });
 
   $('selId').onchange = e => { state.idCol = +e.target.value; render(); };
-  $('selStatus').onchange = e => { state.statusCol = +e.target.value; render(); };
+  $('selStatus').onchange = e => {
+    state.statusCol = +e.target.value;
+    state.needsPick = state.statusCol < 0;
+    render();
+  };
 }
 
 bind();
+$('pasteInput').focus();
 </script>
 </body>
 </html>
