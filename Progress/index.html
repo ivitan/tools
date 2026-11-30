@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" id="themeColorMeta" content="#ffffff">
+<title>机位进度</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+  input, textarea, select { font-size: 16px; }
+  button { touch-action: manipulation; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition-property: opacity, color, background-color, border-color, box-shadow !important;
+      transition-duration: 0.15s !important;
+    }
+  }
+
+  :root {
+    --bg: #f8fafc;
+    --panel: #ffffff;
+    --panel-hover: #f1f5f9;
+    --border: #e2e8f0;
+    --border-hover: #cbd5e1;
+    --text: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-light: #eff6ff;
+    --primary-soft: rgba(37, 99, 235, 0.10);
+    --primary-on: #ffffff;
+    --success: #059669;
+    --success-light: #ecfdf5;
+    --danger: #dc2626;
+    --danger-light: #fef2f2;
+    --warning: #d97706;
+    --warning-light: #fef3c7;
+    --violet: #7c3aed;
+    --violet-light: #f5f3ff;
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+    --shadow: 0 1px 3px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.03);
+    --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -2px rgba(0,0,0,0.04);
+    --dropzone-bg: #ffffff;
+    --code-bg: #f1f5f9;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0b1220;
+    --panel: #111827;
+    --panel-hover: #1e293b;
+    --border: #1f2937;
+    --border-hover: #475569;
+    --text: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --primary: #60a5fa;
+    --primary-hover: #93c5fd;
+    --primary-light: rgba(96,165,250,0.18);
+    --primary-soft: rgba(96,165,250,0.22);
+    --primary-on: #0b1220;
+    --success: #34d399;
+    --success-light: rgba(52,211,153,0.18);
+    --danger: #f87171;
+    --danger-light: rgba(248,113,113,0.18);
+    --warning: #fbbf24;
+    --warning-light: rgba(251,191,36,0.20);
+    --violet: #a78bfa;
+    --violet-light: rgba(167,139,250,0.20);
+    --scrollbar-thumb: #475569;
+    --scrollbar-thumb-hover: #64748b;
+    --shadow: 0 1px 3px rgba(0,0,0,0.5);
+    --shadow-lg: 0 10px 25px rgba(0,0,0,0.5);
+    --dropzone-bg: #0f172a;
+    --code-bg: #0a1224;
+  }
+
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow: hidden;
+    transition: background-color 0.15s, color 0.15s;
+  }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 5px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
+  /* ───────── 顶栏 ───────── */
+  .header {
+    height: 52px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 16px;
+    box-shadow: var(--shadow);
+    flex-shrink: 0;
+    position: relative;
+    z-index: 20;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+  .logo-icon {
+    width: 28px; height: 28px;
+    background: var(--primary);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--primary-on);
+    flex-shrink: 0;
+  }
+  .header-spacer { flex: 1; }
+  .header-actions { display: flex; align-items: center; gap: 4px; }
+
+  .icon-btn {
+    width: 32px; height: 32px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0;
+    transition: background-color 0.15s, color 0.15s, border-color 0.15s, transform 0.15s;
+  }
+  .icon-btn:hover { background: var(--panel-hover); color: var(--text); border-color: var(--border); }
+  .icon-btn:active { transform: scale(0.97); }
+  .icon-btn.hide { display: none; }
+
+  [data-tip] { position: relative; }
+  [data-tip]::after {
+    content: attr(data-tip);
+    position: absolute; top: calc(100% + 7px); right: 0;
+    background: var(--text); color: var(--panel);
+    font-size: 11.5px; font-weight: 500;
+    white-space: nowrap; padding: 5px 9px; border-radius: 5px;
+    pointer-events: none; opacity: 0; transform: translateY(-3px);
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    z-index: 300;
+  }
+  [data-tip]:hover::after { opacity: 1; transform: translateY(0); }
+
+  /* 字段对应列 */
+  .map-wrap { position: relative; }
+  .map-panel {
+    position: absolute; top: calc(100% + 6px); right: 0;
+    width: 264px;
+    background: var(--panel);
+    border: 1px solid var(--border-hover);
+    border-radius: 10px;
+    box-shadow: var(--shadow-lg);
+    padding: 10px;
+    z-index: 500;
+  }
+  .map-panel[hidden] { display: none; }
+  .map-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .map-row:last-of-type { margin-bottom: 0; }
+  .map-row > span { font-size: 12px; color: var(--text-secondary); font-weight: 500; width: 62px; flex-shrink: 0; }
+  .map-row select {
+    flex: 1; height: 28px;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--panel); color: var(--text);
+    font-size: 12px; padding: 0 6px; outline: none; cursor: pointer;
+  }
+  .map-row select:focus { border-color: var(--primary); }
+  .map-tip { font-size: 11px; color: var(--text-muted); margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+  /* ───────── 上传 ───────── */
+  .app { height: calc(100% - 52px); display: flex; flex-direction: column; overflow: hidden; }
+
+  .upload-view {
+    flex: 1; overflow: auto; padding: 20px;
+    display: grid; grid-template-columns: 1.15fr 1fr;
+    gap: 16px; min-height: 0;
+  }
+  .dropzone {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    border: 2px dashed var(--border-hover);
+    border-radius: 12px;
+    background: var(--dropzone-bg);
+    padding: 28px 20px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-height: 300px;
+  }
+  .dropzone:hover, .dropzone.drag-over { border-color: var(--primary); background: var(--primary-light); }
+  .dropzone-icon { width: 34px; height: 34px; color: var(--text-muted); margin-bottom: 14px; }
+  .dropzone.drag-over .dropzone-icon { color: var(--primary); }
+  .dropzone-title { font-size: 15px; font-weight: 600; margin-bottom: 5px; }
+  .dropzone-sub { font-size: 12.5px; color: var(--text-muted); text-align: center; line-height: 1.7; }
+  .dropzone-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .dropzone button.pick {
+    height: 32px; padding: 0 18px;
+    border-radius: 6px; border: none;
+    background: var(--primary); color: var(--primary-on);
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  .dropzone button.pick:hover { background: var(--primary-hover); }
+  .dropzone-meta {
+    margin-top: 18px; padding-top: 14px;
+    border-top: 1px dashed var(--border);
+    width: 100%; max-width: 300px;
+    font-size: 11.5px; color: var(--text-muted);
+    text-align: center; line-height: 1.8;
+  }
+  .linkish {
+    color: var(--primary); font-weight: 600; cursor: pointer;
+    background: none; border: none; font-size: 11.5px;
+    padding: 0; font-family: inherit;
+  }
+  .linkish:hover { text-decoration: underline; }
+
+  .paste-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex; flex-direction: column;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    min-height: 300px;
+  }
+  .paste-head {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    flex-shrink: 0;
+  }
+  .paste-title { font-size: 13.5px; font-weight: 600; }
+  .paste-hint { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+  .paste-body { flex: 1; padding: 12px; display: flex; flex-direction: column; min-height: 0; }
+  .paste-input {
+    flex: 1; width: 100%; min-height: 140px; resize: none;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--code-bg); color: var(--text);
+    padding: 10px 12px;
+    font-family: "SF Mono", Monaco, Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.7; outline: none;
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+  .paste-input:focus { border-color: var(--primary); background: var(--panel); }
+  .paste-input::placeholder { color: var(--text-muted); }
+  .paste-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-shrink: 0; }
+  .paste-foot .spacer { flex: 1; }
+  .paste-count { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .btn {
+    height: 30px; padding: 0 12px;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--panel); color: var(--text-secondary);
+    font-size: 12.5px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--border-hover); background: var(--panel-hover); color: var(--text); }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-on); }
+  .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-on); }
+  .btn:active { transform: scale(0.97); }
+
+  /* ───────── 结果：只有状态卡片 ───────── */
+  .result-view { flex: 1; overflow: auto; display: none; }
+  .result-view.show { display: block; }
+
+  .overview {
+    padding: 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 12px;
+    align-content: start;
+    align-items: start;
+  }
+  .group-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .group-card:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lg); }
+  .group-head {
+    padding: 12px 14px 10px;
+    display: flex; align-items: center; gap: 8px;
+    position: relative;
+  }
+  .g-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .g-name { font-size: 13.5px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .g-count {
+    font-size: 12px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 2px 8px; border-radius: 10px;
+    background: var(--code-bg); color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .g-pct { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; width: 44px; text-align: right; flex-shrink: 0; }
+  .g-copy {
+    position: absolute; right: 8px; top: 50%;
+    transform: translateY(-50%);
+    width: 24px; height: 24px;
+    border: none; border-radius: 5px;
+    background: var(--panel-hover);
+    color: var(--text-secondary);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; opacity: 0;
+    transition: opacity 0.15s, background-color 0.15s, color 0.15s;
+  }
+  .group-card:hover .g-copy { opacity: 1; }
+  .g-copy:hover { background: var(--primary-soft); color: var(--primary); }
+  .g-bar { height: 3px; background: var(--code-bg); margin: 0 14px; border-radius: 2px; overflow: hidden; }
+  .g-bar i { display: block; height: 100%; border-radius: 2px; transition: width 0.4s ease; }
+  .g-chips { padding: 12px 14px 14px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
+  .chip {
+    font-family: "SF Mono", Monaco, Consolas, monospace;
+    font-size: 12px; font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    transition: all 0.12s;
+  }
+  .chip:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+  .chip:active { transform: scale(0.97); }
+  .chip .sfx { font-size: 11px; opacity: 0.6; letter-spacing: 0.3px; }
+
+  .t-ok { color: var(--success); } .bg-t-ok { background: var(--success); }
+  .t-info { color: var(--primary); } .bg-t-info { background: var(--primary); }
+  .t-warn { color: var(--warning); } .bg-t-warn { background: var(--warning); }
+  .t-danger { color: var(--danger); } .bg-t-danger { background: var(--danger); }
+  .t-violet { color: var(--violet); } .bg-t-violet { background: var(--violet); }
+  .t-neutral { color: var(--text-muted); } .bg-t-neutral { background: var(--text-muted); }
+
+  /* ───────── Toast ───────── */
+  #toasts {
+    position: fixed; bottom: 20px; right: 20px;
+    display: flex; flex-direction: column; gap: 8px;
+    align-items: flex-end; z-index: 9999;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--text-muted);
+    border-radius: 8px;
+    box-shadow: var(--shadow-lg);
+    padding: 9px 14px;
+    font-size: 12.5px; font-weight: 500;
+    color: var(--text);
+    max-width: 340px;
+    animation: toastIn 0.2s ease;
+  }
+  .toast.ok { border-left-color: var(--success); }
+  .toast.err { border-left-color: var(--danger); }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+
+  @media (max-width: 1000px) {
+    .upload-view { grid-template-columns: 1fr; }
+    .dropzone { min-height: 220px; }
+  }
+  @media (max-width: 700px) {
+    .header { padding: 0 12px; }
+    .logo span { font-size: 14px; }
+    .overview { grid-template-columns: 1fr; padding: 10px; }
+    .g-copy { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+        <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+        <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+      </svg>
+    </div>
+    <span>机位进度</span>
+  </div>
+  <div class="header-spacer"></div>
+  <div class="header-actions">
+    <div class="map-wrap">
+      <button class="icon-btn hide" id="btnMap" data-tip="字段对应列">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/>
+          <circle cx="9" cy="8" r="2.2" fill="var(--panel)" stroke-width="2.2"/>
+          <circle cx="15" cy="16" r="2.2" fill="var(--panel)" stroke-width="2.2"/>
+        </svg>
+      </button>
+      <div class="map-panel" id="mapPanel" hidden>
+        <div class="map-row"><span>机位号列</span><select id="selId"></select></div>
+        <div class="map-row"><span>状态列</span><select id="selStatus"></select></div>
+        <div class="map-tip">自动识别结果，不对可在此手动调整</div>
+      </div>
+    </div>
+    <button class="icon-btn hide" id="btnHome" data-tip="重新上传">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 11.5 12 4l9 7.5"/>
+        <path d="M5 10.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9.5"/>
+      </svg>
+    </button>
+    <button class="icon-btn" id="btnTheme" data-tip="切换主题">
+      <svg id="iconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+        <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+      </svg>
+      <svg id="iconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+    </button>
+  </div>
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv,.txt" style="display:none;">
+</div>
+
+<div class="app">
+  <!-- 上传 -->
+  <div class="upload-view" id="uploadView">
+    <div class="dropzone" id="dropzone">
+      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <div class="dropzone-title">点击选择或拖拽文件导入</div>
+      <div class="dropzone-sub">支持 .xlsx / .xls / .csv<br>自动识别「机位号」与「状态」列</div>
+      <div class="dropzone-actions">
+        <button class="pick" id="btnPick">选择文件</button>
+      </div>
+      <div class="dropzone-meta">
+        <button class="linkish" id="btnSample">加载示例数据</button>
+      </div>
+    </div>
+
+    <div class="paste-card">
+      <div class="paste-head">
+        <div class="paste-title">粘贴表格</div>
+        <div class="paste-hint">从 Excel 复制后粘贴到下方</div>
+      </div>
+      <div class="paste-body">
+        <textarea class="paste-input" id="pasteInput" spellcheck="false" placeholder="在 Excel 中选中区域 → Ctrl+C → 点这里 Ctrl+V"></textarea>
+        <div class="paste-foot">
+          <span class="paste-count" id="pasteCount">0 行</span>
+          <div class="spacer"></div>
+          <button class="btn" id="btnClearPaste">清空</button>
+          <button class="btn btn-primary" id="btnParsePaste">解析</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 结果：只有状态卡片 -->
+  <div class="result-view" id="resultView">
+    <div class="overview" id="overview"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script src="xlsx.full.min.js"></script>
+<script>
+/* ============================================================
+   机位状态分布 —— 只输出「状态 + 台数 + 占比 + 机位号」
+   ============================================================ */
+
+const $ = id => document.getElementById(id);
+const state = { headers: [], rows: [], idCol: -1, statusCol: -1 };
+
+/* ---------------- 主题 ---------------- */
+const theme = {
+  get mode() { return localStorage.getItem('status-tool-theme') || 'system'; },
+  get effective() {
+    if (this.mode === 'system')
+      return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return this.mode;
+  },
+  apply() {
+    const t = this.effective;
+    document.documentElement.dataset.theme = t;
+    document.documentElement.style.colorScheme = t;
+    document.documentElement.style.background = 'var(--bg)';
+    const mc = document.querySelector('meta[name="theme-color"]');
+    if (mc) mc.content = t === 'dark' ? '#111827' : '#ffffff';
+    $('iconSun').style.display = t === 'dark' ? 'block' : 'none';
+    $('iconMoon').style.display = t === 'dark' ? 'none' : 'block';
+  },
+  toggle() {
+    localStorage.setItem('status-tool-theme', this.effective === 'dark' ? 'light' : 'dark');
+    this.apply();
+  },
+};
+
+/* ---------------- 工具 ---------------- */
+function toast(msg, type = '') {
+  const d = document.createElement('div');
+  d.className = 'toast ' + ({ ok: 'ok', err: 'err' }[type] || '');
+  d.textContent = msg;
+  $('toasts').appendChild(d);
+  setTimeout(() => {
+    d.style.transition = 'opacity .25s, transform .25s';
+    d.style.opacity = '0';
+    d.style.transform = 'translateX(16px)';
+    setTimeout(() => d.remove(), 260);
+  }, 2200);
+}
+
+const ESC_RE = /[&<>"']/g;
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function esc(s) {
+  return String(s === null || s === undefined ? '' : s).replace(ESC_RE, c => ESC_MAP[c]);
+}
+
+function cellText(v) {
+  if (v === null || v === undefined) return '';
+  return String(v).trim();
+}
+
+async function copyText(text, okMsg) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    toast(okMsg || '已复制', 'ok');
+  } catch (e) {
+    toast('复制失败，请手动选择文本', 'err');
+  }
+}
+
+/* ---------------- 状态色调 ---------------- */
+const TONES = ['info', 'ok', 'warn', 'danger', 'violet', 'neutral'];
+const toneCache = new Map();
+function statusTone(status) {
+  if (toneCache.has(status)) return toneCache.get(status);
+  const s = String(status);
+  let tone;
+  if (/连续|正常|通过|已完成/i.test(s)) tone = 'ok';
+  else if (/在线|测试中|进行中|运行中|测试/i.test(s)) tone = 'info';
+  else if (/未开始|未启动|待|排队|准备/i.test(s)) tone = 'warn';
+  else if (/故障|异常|离线|停用|失败|错误|不可用/i.test(s)) tone = 'danger';
+  else tone = TONES[toneCache.size % TONES.length];
+  toneCache.set(status, tone);
+  return tone;
+}
+
+/* ---------------- 机位号自然排序 ---------------- */
+function idSortKey(v) {
+  const m = String(v).match(/^(\d+)(.*)$/);
+  if (!m) return [Number.MAX_SAFE_INTEGER, String(v)];
+  return [parseInt(m[1], 10), m[2].toUpperCase()];
+}
+function cmpId(a, b) {
+  const ka = idSortKey(a), kb = idSortKey(b);
+  if (ka[0] !== kb[0]) return ka[0] - kb[0];
+  return ka[1] < kb[1] ? -1 : ka[1] > kb[1] ? 1 : 0;
+}
+
+/* ---------------- 解析 ---------------- */
+function splitLines(t) { return t.replace(/\r\n?/g, '\n').split('\n'); }
+
+function detectDelimiter(text) {
+  const sample = text.split('\n').slice(0, 5).join('\n');
+  if (sample.includes('\t')) return '\t';
+  const commas = (sample.match(/,/g) || []).length;
+  const semis = (sample.match(/;/g) || []).length;
+  if (semis > commas) return ';';
+  return commas > 0 ? ',' : '\t';
+}
+
+function parseDelimitedLine(line, delim) {
+  if (delim === '\t' || delim === ';') return line.split(delim).map(s => s.trim());
+  const out = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === ',') { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function textToMatrix(text) {
+  const delim = detectDelimiter(text);
+  return splitLines(text).filter(l => l.trim() !== '').map(l => parseDelimitedLine(l, delim));
+}
+
+function normHeader(s) { return String(s).toLowerCase().replace(/[\s_\-（）()【】[\]]/g, ''); }
+
+function detectColumns(headers, rows) {
+  const nh = headers.map(normHeader);
+  let idCol = nh.findIndex(h => /机位|座位|工位|席位|位置|编号|station|seat|computer|pc/.test(h));
+  let statusCol = nh.findIndex(h => /状态|情况|进度|status|state|stage/.test(h));
+  const seqCol = nh.findIndex(h => /序号|序|index|#/.test(h));
+
+  const colVals = i => rows.map(r => cellText(r[i])).filter(v => v !== '');
+  const uniq = arr => new Set(arr).size;
+
+  if (idCol < 0) {
+    let best = -1, bestScore = -1;
+    headers.forEach((_, i) => {
+      const vals = colVals(i);
+      if (!vals.length) return;
+      const hit = vals.filter(v => /^\d{2,5}[A-Za-z]{0,2}$/.test(v)).length / vals.length;
+      const score = hit * 2 + uniq(vals) / vals.length - (i === seqCol ? 0.6 : 0);
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    idCol = best;
+  }
+  if (statusCol < 0) {
+    let best = -1, bestScore = -1;
+    headers.forEach((_, i) => {
+      if (i === idCol) return;
+      const vals = colVals(i);
+      if (!vals.length) return;
+      const d = uniq(vals);
+      if (d > 12) return;
+      const cn = vals.filter(v => /[\u4e00-\u9fa5a-zA-Z]/.test(v)).length / vals.length;
+      const score = cn * 2 - d / 10;
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    statusCol = best;
+  }
+  if (idCol < 0) idCol = headers.length > 1 ? 1 : 0;
+  if (statusCol < 0 || statusCol === idCol) statusCol = headers.length - 1;
+  return { idCol, statusCol };
+}
+
+function buildFromMatrix(matrix) {
+  const rows = matrix.filter(r => r.some(c => cellText(c) !== ''));
+  if (!rows.length) throw new Error('没有解析到数据');
+
+  let headerIdx = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].filter(c => cellText(c) !== '').length >= 2) { headerIdx = i; break; }
+  }
+  const rawHeader = rows[headerIdx];
+  const cols = Math.max(...rows.map(r => r.length));
+  const headers = [];
+  for (let i = 0; i < cols; i++) {
+    const h = cellText(rawHeader[i]);
+    headers.push(h !== '' ? h : '列' + (i + 1));
+  }
+
+  let dataRows = rows.slice(headerIdx + 1);
+  if (rawHeader.slice(0, cols).every(c => { const v = cellText(c); return v === '' || /^\d+$/.test(v); })) {
+    for (let i = 0; i < cols; i++) headers[i] = '列' + (i + 1);
+    dataRows = rows.slice(headerIdx);
+  }
+  dataRows = dataRows.map(r => { const a = []; for (let i = 0; i < cols; i++) a.push(cellText(r[i])); return a; });
+  if (!dataRows.length) throw new Error('表格中没有数据行');
+
+  const { idCol, statusCol } = detectColumns(headers, dataRows);
+  state.headers = headers;
+  state.rows = dataRows;
+  state.idCol = idCol;
+  state.statusCol = statusCol;
+}
+
+/* ---------------- 聚合 ---------------- */
+function buildGroups() {
+  const map = new Map();
+  state.rows.forEach(row => {
+    const st = cellText(row[state.statusCol]) || '（空状态）';
+    const id = cellText(row[state.idCol]);
+    if (!map.has(st)) map.set(st, []);
+    map.get(st).push(id);
+  });
+  const groups = [...map.entries()].map(([status, ids]) => ({
+    status, ids: ids.slice().sort(cmpId), count: ids.length, tone: statusTone(status),
+  }));
+  groups.sort((a, b) => b.count - a.count || cmpId(a.status, b.status));
+  return groups;
+}
+
+/* ---------------- 渲染 ---------------- */
+function chipHtml(id) {
+  const m = String(id).match(/^(.*?)([A-Za-z]+)$/);
+  if (m && m[1]) return esc(m[1]) + '<span class="sfx">' + esc(m[2]) + '</span>';
+  return esc(id);
+}
+
+function render() {
+  const groups = buildGroups();
+  const total = groups.reduce((s, g) => s + g.count, 0);
+  $('overview').innerHTML = groups.map(g => {
+    const pct = total ? g.count / total * 100 : 0;
+    return `<div class="group-card">
+      <div class="group-head">
+        <span class="g-dot bg-t-${g.tone}"></span>
+        <span class="g-name" title="${esc(g.status)}">${esc(g.status)}</span>
+        <span class="g-count t-${g.tone}">${g.count} 台</span>
+        <span class="g-pct">${pct.toFixed(1)}%</span>
+        <button class="g-copy" data-copy="${esc(g.ids.join('\n'))}" title="复制该状态全部机位号">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+            <rect x="9" y="9" width="12" height="12" rx="2"/>
+            <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>
+          </svg>
+        </button>
+      </div>
+      <div class="g-bar"><i class="bg-t-${g.tone}" style="width:${pct}%"></i></div>
+      <div class="g-chips">${g.ids.map(id => `<button class="chip" data-copy="${esc(id)}">${chipHtml(id)}</button>`).join('')}</div>
+    </div>`;
+  }).join('');
+
+  $('overview').querySelectorAll('[data-copy]').forEach(b => {
+    b.onclick = e => {
+      e.stopPropagation();
+      const v = b.dataset.copy;
+      copyText(v, v.includes('\n') ? `已复制 ${v.split('\n').length} 个机位号` : '已复制 ' + v);
+    };
+  });
+}
+
+function renderMapping() {
+  $('selId').innerHTML = state.headers.map((h, i) =>
+    `<option value="${i}"${i === state.idCol ? ' selected' : ''}>${esc(h)}</option>`).join('');
+  $('selStatus').innerHTML = state.headers.map((h, i) =>
+    `<option value="${i}"${i === state.statusCol ? ' selected' : ''}>${esc(h)}</option>`).join('');
+}
+
+function showResult() {
+  $('uploadView').style.display = 'none';
+  $('resultView').classList.add('show');
+  $('btnHome').classList.remove('hide');
+  $('btnMap').classList.remove('hide');
+  renderMapping();
+  render();
+}
+
+function showUpload() {
+  $('mapPanel').hidden = true;
+  $('resultView').classList.remove('show');
+  $('uploadView').style.display = '';
+  $('btnHome').classList.add('hide');
+  $('btnMap').classList.add('hide');
+  state.rows = [];
+}
+
+/* ---------------- 文件 / 粘贴 ---------------- */
+const CDN_XLSX = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+
+function ensureXLSX() {
+  if (window.XLSX) return Promise.resolve(true);
+  return new Promise(res => {
+    const s = document.createElement('script');
+    s.src = CDN_XLSX;
+    s.onload = () => res(!!window.XLSX);
+    s.onerror = () => res(false);
+    document.head.appendChild(s);
+  });
+}
+
+async function handleFile(file) {
+  const name = (file.name || 'data').toLowerCase();
+  try {
+    if (name.endsWith('.csv') || name.endsWith('.txt')) {
+      const matrix = textToMatrix(await file.text());
+      if (!matrix.length) throw new Error('文件为空');
+      buildFromMatrix(matrix);
+      showResult();
+      return;
+    }
+    if (!await ensureXLSX()) {
+      toast('Excel 解析库加载失败，请改用「粘贴表格」或 CSV', 'err');
+      return;
+    }
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    let matrix = null;
+    for (const sn of wb.SheetNames) {
+      const m = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', blankrows: false });
+      if (m && m.some(r => r.some(c => String(c).trim() !== ''))) { matrix = m; break; }
+    }
+    if (!matrix) throw new Error('工作簿里没有可用数据');
+    buildFromMatrix(matrix);
+    showResult();
+  } catch (e) {
+    console.error(e);
+    toast('解析失败：' + (e.message || e), 'err');
+  }
+}
+
+function parsePaste() {
+  const text = $('pasteInput').value;
+  if (!text.trim()) { toast('请先粘贴表格内容', 'err'); return; }
+  try {
+    const matrix = textToMatrix(text);
+    if (!matrix.length) throw new Error('没有解析到数据');
+    buildFromMatrix(matrix);
+    showResult();
+  } catch (e) {
+    toast('解析失败：' + (e.message || e), 'err');
+  }
+}
+
+function updatePasteCount() {
+  const v = $('pasteInput').value;
+  $('pasteCount').textContent = (v.trim() ? splitLines(v).filter(l => l.trim() !== '').length : 0) + ' 行';
+}
+
+const SAMPLE = `序号\t机位号\t状态
+1\t903\t连续超过2周正常运行
+2\t904\t连续超过2周正常运行
+3\t905\t连续超过2周正常运行
+4\t906\t连续超过2周正常运行
+5\t907\t连续超过2周正常运行
+6\t908\t连续超过2周正常运行
+7\t909\t连续超过2周正常运行
+8\t940\t在线测试中
+9\t941\t在线测试中
+10\t942\t在线测试中
+11\t943\t在线测试中
+12\t943R\t在线测试中
+13\t943L\t在线测试中
+14\t944\t在线测试中
+15\t945\t在线测试中
+16\t946R\t在线测试中
+17\t946L\t在线测试中
+18\t947\t连续超过2周正常运行
+19\t948L\t在线测试中
+20\t948R\t在线测试中
+21\t949\t连续超过2周正常运行
+22\t950\t连续超过2周正常运行
+23\t960\t在线测试中
+24\t975\t在线测试中
+25\t883\t未开始测试
+26\t884\t未开始测试
+27\t885\t未开始测试
+28\t886\t未开始测试
+29\t887\t未开始测试
+30\t890\t在线测试中`;
+
+/* ---------------- 事件 ---------------- */
+function bind() {
+  theme.apply();
+  $('btnTheme').onclick = () => theme.toggle();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (theme.mode === 'system') theme.apply();
+  });
+
+  $('btnHome').onclick = () => { showUpload(); $('pasteInput').value = ''; updatePasteCount(); };
+
+  const fi = $('fileInput');
+  $('btnPick').onclick = e => { e.stopPropagation(); fi.click(); };
+  $('dropzone').onclick = () => fi.click();
+  fi.onchange = e => { const f = e.target.files && e.target.files[0]; if (f) handleFile(f); fi.value = ''; };
+
+  const dz = $('dropzone');
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => {
+    e.preventDefault(); e.stopPropagation(); dz.classList.add('drag-over');
+  }));
+  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => {
+    e.preventDefault(); e.stopPropagation();
+    if (ev === 'dragleave' && dz.contains(e.relatedTarget)) return;
+    dz.classList.remove('drag-over');
+  }));
+  dz.addEventListener('drop', e => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+
+  $('pasteInput').addEventListener('input', updatePasteCount);
+  $('btnParsePaste').onclick = parsePaste;
+  $('btnClearPaste').onclick = () => { $('pasteInput').value = ''; updatePasteCount(); $('pasteInput').focus(); };
+  $('btnSample').onclick = e => {
+    e.stopPropagation();
+    $('pasteInput').value = SAMPLE;
+    updatePasteCount();
+    parsePaste();
+  };
+
+  document.addEventListener('paste', e => {
+    if (!$('resultView').classList.contains('show') && document.activeElement !== $('pasteInput')) {
+      const t = e.clipboardData && e.clipboardData.getData('text');
+      if (t && t.trim()) {
+        $('pasteInput').value = t;
+        updatePasteCount();
+        parsePaste();
+      }
+    }
+  });
+
+  $('btnMap').onclick = e => { e.stopPropagation(); $('mapPanel').hidden = !$('mapPanel').hidden; };
+  $('mapPanel').onclick = e => e.stopPropagation();
+  document.addEventListener('click', () => { $('mapPanel').hidden = true; });
+
+  $('selId').onchange = e => { state.idCol = +e.target.value; render(); };
+  $('selStatus').onchange = e => { state.statusCol = +e.target.value; render(); };
+}
+
+bind();
+</script>
+</body>
+</html>
