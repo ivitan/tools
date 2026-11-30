@@ -136,6 +136,7 @@
     border: none; border-radius: 50%;
     background: var(--panel-hover);
     color: var(--primary);
+    text-decoration: none;
     cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
     flex-shrink: 0;
@@ -468,12 +469,12 @@
       </svg>
     </div>
     <span>机位状态</span>
-    <button class="home-btn hide" id="btnHome" data-tip="返回主页" aria-label="返回主页">
+    <a class="home-btn" id="btnHome" href="/" data-tip="返回主页" aria-label="返回主页">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 11.5 12 4l9 7.5"/>
         <path d="M5 10.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9.5"/>
       </svg>
-    </button>
+    </a>
   </div>
   <div class="header-spacer"></div>
   <div class="header-actions">
@@ -549,7 +550,7 @@
 
 <script>
 /* ============================================================
-   机位状态分布 —— 粘贴表格，只输出「状态 + 个数 + 占比 + 机位号」
+   机位状态 —— 粘贴表格，只输出「状态 + 个数 + 占比 + 机位号」
    ============================================================ */
 
 const $ = id => document.getElementById(id);
@@ -1016,7 +1017,6 @@ function renderMapping() {
 function showResult() {
   $('startView').style.display = 'none';
   $('resultView').classList.add('show');
-  $('btnHome').classList.remove('hide');
   $('btnMap').classList.remove('hide');
   renderMapping();
   render();
@@ -1026,7 +1026,6 @@ function showStart() {
   $('mapPanel').hidden = true;
   $('resultView').classList.remove('show');
   $('startView').style.display = '';
-  $('btnHome').classList.add('hide');
   $('btnMap').classList.add('hide');
   state.rows = [];
   $('pasteInput').focus();
@@ -1060,7 +1059,15 @@ function bind() {
     if (theme.mode === 'system') theme.apply();
   });
 
-  $('btnHome').onclick = () => { showStart(); $('pasteInput').value = ''; updateCount(); };
+  // 返回主页：直接回到站点根路径 /（file:// 打开时回退为清空并刷新起始页）
+  $('btnHome').addEventListener('click', e => {
+    if (location.protocol === 'file:') {
+      e.preventDefault();
+      $('pasteInput').value = '';
+      updateCount();
+      showStart();
+    }
+  });
   $('pasteInput').addEventListener('input', updateCount);
   $('btnParse').onclick = parsePaste;
   $('btnClear').onclick = () => { $('pasteInput').value = ''; updateCount(); $('pasteInput').focus(); };
