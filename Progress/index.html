@@ -518,7 +518,7 @@
         </div>
         <div class="start-head-main">
           <div class="start-title">粘贴表格数据</div>
-          <div class="start-hint">Excel 里选中区域复制，回到这里直接粘贴；两个 sheet 可以一起粘</div>
+          <div class="start-hint">Excel 里选中区域复制，回到这里直接粘贴；两个 sheet 可以一起粘（需含「机位号」「状态」两列）</div>
         </div>
         <div class="kbd"><b>Ctrl</b><b>V</b></div>
       </div>
@@ -554,7 +554,7 @@
    ============================================================ */
 
 const $ = id => document.getElementById(id);
-const state = { headers: [], rows: [], idCol: -1, statusCol: -1, needsPick: false };
+const state = { headers: [], rows: [], idCol: -1, statusCol: -1, needsPick: false, pickReason: '' };
 
 /* ---------------- 主题 ---------------- */
 const theme = {
@@ -729,6 +729,14 @@ const ID_LIKE = /^[0-9A-Za-z][0-9A-Za-z\-_/.]{0,11}$/;      // 903 / 943R / CMB-
 const SENTENCE = /[：:，,。；;、\n]/;                          // 长句特征
 const STATUS_WORDS = /测试|运行|正常|故障|异常|离线|在线|完成|未开始|待|停用|进行中|调试|排队|准备|通过|失败|暂停|维护/;
 
+/* 打勾 / 标记列：√、✓、×、是、否 这类只表示「做没做」，不是状态。
+   只要超过四成的值是这种记号，就整列否掉，避免把「已画 mask」的勾当成状态。 */
+const MARK_VAL = /^(√|✓|✔|☑|☒|×|✗|✘|●|○|▲|△|■|□|★|☆|是|否|有|无|y|n|1|0)$/i;
+function isMarkColumn(vals) {
+  if (vals.length < 4) return false;
+  return vals.filter(v => MARK_VAL.test(String(v).trim())).length / vals.length >= 0.45;
+}
+
 /* 1、2、3…… 连续整数列 = 序号，不是机位号 */
 function looksSequential(vals) {
   if (vals.length < 3) return false;
@@ -776,6 +784,7 @@ function detectColumns(headers, rows) {
       if (/内容|备注|说明|问题|详情|描述|remark|note|desc|comment/i.test(nh[i])) return;
       const vals = colVals(i);
       if (!vals.length) return;
+      if (isMarkColumn(vals)) return;   // √ / × 打勾列，绝不可能是状态
       const d = uniq(vals);
       const avg = vals.reduce((s, v) => s + v.length, 0) / vals.length;
       const punct = vals.filter(v => SENTENCE.test(v)).length / vals.length;
@@ -799,7 +808,7 @@ function detectColumns(headers, rows) {
     statusCol = bestScore >= 4 ? best : -1;   // 分数太低就不猜，交给用户指定
   }
 
-  if (idCol < 0) idCol = 0;
+  // 机位号列也找不到时不要硬套第一列——那会把「说明文字」当成机位号
   return { idCol, statusCol };
 }
 
@@ -910,20 +919,32 @@ function buildFromMatrix(matrix, meta) {
   if (!dataRows.length) throw new Error('表格中没有数据行');
 
   let { idCol, statusCol } = detectColumns(headers, dataRows);
+  const colVals = i => dataRows.map(r => cellText(r[i])).filter(v => v !== '');
 
-  // 兜底：状态列的取值不该是句子。万一「工作内容/备注」被误当成状态，
+  // 兜底一：状态列的取值不该是句子。万一「工作内容/备注」被误当成状态，
   // 宁可显示「请手动指定」，也不要吐出一堆垃圾卡片。
   if (statusCol >= 0) {
-    const vals = dataRows.map(r => cellText(r[statusCol])).filter(v => v !== '');
+    const vals = colVals(statusCol);
     const bad = vals.filter(v => SENTENCE.test(v) || v.length > 18).length;
     if (vals.length >= 4 && bad / vals.length > 0.2) statusCol = -1;
+  }
+  // 兜底二：整列都是 √ / × 这类打勾记号，是「做没做」不是「状态」
+  if (statusCol >= 0 && isMarkColumn(colVals(statusCol))) statusCol = -1;
+
+  // 拒绝理由，用来给不同的提示文案；能手动指定就一定能救回来
+  let reason = '';
+  if (idCol < 0 || (isMarkColumn(colVals(idCol)) && !colVals(idCol).some(v => ID_LIKE.test(v)))) reason = 'id';
+  else if (statusCol < 0) {
+    const mark = headers.findIndex((_, i) => i !== idCol && isMarkColumn(colVals(i)));
+    reason = mark >= 0 ? 'mark' : 'status';
   }
 
   state.headers = headers;
   state.rows = dataRows;
   state.idCol = idCol;
   state.statusCol = statusCol;
-  state.needsPick = statusCol < 0;
+  state.pickReason = reason;
+  state.needsPick = !!reason;
 }
 
 /* ---------------- 聚合 ---------------- */
@@ -955,16 +976,33 @@ function chipHtml(id) {
   return esc(id);
 }
 
+/* 没识别到有效列时的提示：按拒绝理由给不同文案，避免「什么文本都能出卡片」 */
+const PICK_NOTICE = {
+  id: {
+    title: '没找到「机位号」列',
+    text: '这份内容里没有一列像机位号（短编号，如 903、943R）。<br>本工具只处理「机位号 + 状态」两列的表格。',
+  },
+  mark: {
+    title: '认到的「状态」列是打勾列',
+    text: '这一列几乎全是 √ / × 这类标记，只表示「做没做」，不是状态。<br>可能是漏粘了「状态」那一列，或点右上角字段按钮手动指定。',
+  },
+  status: {
+    title: '没识别到「状态」列',
+    text: '粘贴的数据里没有找到能当作状态的一列（短、会重复、不带标点）。<br>请点右上角的字段按钮，手动指定哪一列是状态。',
+  },
+};
+
 function render() {
   if (state.needsPick) {
+    const n = PICK_NOTICE[state.pickReason] || PICK_NOTICE.status;
     $('overview').innerHTML = `<div class="notice">
       <div class="notice-icon">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="16.5" x2="12" y2="16.6"/>
         </svg>
       </div>
-      <div class="notice-title">没有识别到「状态」列</div>
-      <div class="notice-text">粘贴的数据里没有找到能当作状态的一列（短、会重复、不带标点）。<br>请点右上角的字段按钮，手动指定哪一列是状态。</div>
+      <div class="notice-title">${n.title}</div>
+      <div class="notice-text">${n.text}</div>
     </div>`;
     $('btnMap').classList.add('alert');
     // 延后一拍再展开：避免被同一次点击的「点外部收起」逻辑立刻关掉
@@ -1022,6 +1060,12 @@ function showResult() {
   render();
 }
 
+/* 手动指定列之后重算「还需不需要指定」 */
+function refreshPick() {
+  state.pickReason = state.idCol < 0 ? 'id' : (state.statusCol < 0 ? 'status' : '');
+  state.needsPick = !!state.pickReason;
+}
+
 function showStart() {
   $('mapPanel').hidden = true;
   $('resultView').classList.remove('show');
@@ -1038,7 +1082,11 @@ function parsePaste() {
   try {
     buildFromMatrix(textToMatrix(text));
     showResult();
-    if (state.needsPick) toast('没找到状态列，请点右上角字段按钮指定', 'warn');
+    if (state.needsPick) {
+      toast(state.pickReason === 'mark'
+        ? '这列是打勾标记，不是状态，请手动指定状态列'
+        : '没识别到机位号/状态列，请点右上角字段按钮指定', 'warn');
+    }
   } catch (e) {
     toast('解析失败：' + (e.message || e), 'err');
   }
@@ -1096,10 +1144,10 @@ function bind() {
   $('mapPanel').onclick = e => e.stopPropagation();
   document.addEventListener('click', () => { $('mapPanel').hidden = true; });
 
-  $('selId').onchange = e => { state.idCol = +e.target.value; render(); };
+  $('selId').onchange = e => { state.idCol = +e.target.value; refreshPick(); render(); };
   $('selStatus').onchange = e => {
     state.statusCol = +e.target.value;
-    state.needsPick = state.statusCol < 0;
+    refreshPick();
     render();
   };
 }
