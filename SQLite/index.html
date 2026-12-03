@@ -692,12 +692,20 @@
   [data-tip].tip-on { z-index: 2147483647; }
   /* 贴底 / 靠近屏幕下边缘的控件：提示改显示在控件「上方」，
      否则会被 body 的 overflow:hidden 裁切到屏幕外而完全不可见
-     （底部悬浮按钮、分页器按钮都属此类）*/
-  .fab-end[data-tip]::after,
+     （分页器按钮属此类）*/
   .pager [data-tip]::after {
     top: auto;
     bottom: calc(100% + 7px);
   }
+  /* 底部悬浮的双向按钮是「上+下」两段，提示若也放上方就会盖住另一段，
+     改为贴到胶囊左侧、垂直居中——既不出屏也不遮挡 */
+  .fab-end [data-tip]::after {
+    top: 50%;
+    bottom: auto;
+    right: calc(100% + 8px);
+    transform: translateY(-50%) translateX(3px);
+  }
+  .fab-end [data-tip].tip-on::after { transform: translateY(-50%); }
   /* 侧栏标题行里的按钮只有 24px 且紧贴右侧：
      默认的 right:0 会让提示左边缘飘到按钮左外侧（实测 gap 达 39px），
      看起来像"没挨着按钮"，容易误判成没显示。
@@ -1729,50 +1737,66 @@
   }
   .pager-text { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 
-  /* 悬浮到底按钮 */
+  /* 悬浮「到头 / 到底」双向按钮：一个竖向胶囊，上下两段各管一个方向。
+     不做「按滚动位置翻转图标」的单按钮——那样同一时刻只有一个方向可点，
+     用户还得靠猜；两段常驻则两个动作始终在手，形状也仍是原地那一个圆形控件 */
   .fab-end {
     position: fixed;
     right: calc(22px + env(safe-area-inset-right, 0px));    /* 侧边安全区 */
     bottom: calc(22px + env(safe-area-inset-bottom, 0px));  /* 主页指示条（mobile-native §7） */
     width: 40px;
-    height: 40px;
-    border-radius: 50%;
+    border-radius: 20px;
     border: 1px solid var(--border);
     background: var(--panel);
-    color: var(--primary);
     box-shadow: var(--shadow-lg);
-    cursor: pointer;
     display: none;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
     z-index: 45;
-    transition: transform 0.15s, background-color 0.15s, color 0.15s;
+    /* 不能 overflow:hidden：会把 data-tip 的 ::after 提示一起裁掉；
+       圆角改由首尾两段各自承担 */
   }
   .fab-end.show { display: flex; }
-@media (hover: hover) and (pointer: fine) {
-  .fab-end:hover {
-    background: var(--primary);
-    color: #fff;
-    transform: translateY(-2px);
-    border-color: var(--primary);
+  .fab-seg {
+    width: 100%;
+    height: 34px;
+    border: none;
+    background: transparent;
+    color: var(--primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background-color 0.15s, color 0.15s;
   }
+  .fab-seg:first-child { border-radius: 19px 19px 0 0; }
+  .fab-seg:last-child { border-radius: 0 0 19px 19px; }
+  /* 两段之间一道细线：既分隔方向，也提示「这是一个控件的两个动作」 */
+  .fab-seg + .fab-seg { border-top: 1px solid var(--border); }
+  .fab-seg:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+@media (hover: hover) and (pointer: fine) {
+  .fab-seg:hover:not(:disabled) { background: var(--primary); color: #fff; }
 }
-  .fab-end:active { transform: translateY(0); }
-  .fab-end:disabled { opacity: 0.4; cursor: not-allowed; }
+  /* 禁用：只压暗，不给 hover 反色（否则看起来仍可点） */
+  .fab-seg:disabled { opacity: 0.4; cursor: not-allowed; }
   [data-theme="dark"] .fab-end { border-color: var(--border-hover); }
-  /* 加载中：箭头换成转圈 */
-  .fab-end.loading svg { display: none; }
-  .fab-end.loading::after {
+  [data-theme="dark"] .fab-seg + .fab-seg { border-top-color: var(--border-hover); }
+  /* 加载中：该段的箭头换成转圈 */
+  .fab-seg.loading svg { display: none; }
+  .fab-seg.loading::after {
     content: '';
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     border: 2px solid currentColor;
     border-top-color: transparent;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
   }
   @media (max-width: 768px) {
-    .fab-end { right: 16px; bottom: 16px; width: 44px; height: 44px; }
+    .fab-end { right: 16px; bottom: 16px; width: 44px; border-radius: 22px; }
+    .fab-seg { height: 38px; }
+    .fab-seg:first-child { border-radius: 21px 21px 0 0; }
+    .fab-seg:last-child { border-radius: 0 0 21px 21px; }
   }
 
   /* Dialog 弹窗（替代原生浏览器 dialog，深色友好） */
@@ -2084,12 +2108,20 @@
 </div>
 
 <!-- 悬浮到底按钮（仅无限模式） -->
-<button class="fab-end" id="fabEnd" data-tip="一键跳到最后一行" aria-label="一键跳到最后一行" disabled>
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="12" y1="3" x2="12" y2="21"/>
-    <polyline points="5 14 12 21 19 14"/>
-  </svg>
-</button>
+<div class="fab-end" id="fabEnd" role="group" aria-label="快速定位">
+  <button class="fab-seg" id="fabTop" type="button" data-tip="跳到第一行" aria-label="跳到第一行" disabled>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="21" x2="12" y2="3"/>
+      <polyline points="5 10 12 3 19 10"/>
+    </svg>
+  </button>
+  <button class="fab-seg" id="fabBottom" type="button" data-tip="跳到最后一行" aria-label="跳到最后一行" disabled>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="3" x2="12" y2="21"/>
+      <polyline points="5 14 12 21 19 14"/>
+    </svg>
+  </button>
+</div>
 
 <!-- Toast 容器：多条提示纵向堆叠、右对齐 -->
 <div id="toasts"></div>
@@ -3753,6 +3785,8 @@ function renderInfiniteGrid(db, tab) {
   tab._topOffset = undefined;     // 反向无限滚动：当前首行在整表中的偏移（undefined=未启用）
   tab._topFinished = false;       // 已翻到表头
   tab._loadingUp = false;
+  tab._jumping = false;           // 一键到底进行中
+  tab._jumpingTop = false;        // 一键到第一行进行中（重渲染时一并清掉，否则按钮会永久置灰）
 
   const t = db.tables.find(x => x.name === tab.table);
   if (!t) {
@@ -4552,10 +4586,12 @@ function toastImportFailed(failedList) {
   toast(lines.join('\n'), 'err', 4000);
 }
 
-// 悬浮到底按钮
+// 悬浮双向按钮（上半段到头、下半段到底）
 const fab = $('fabEnd');
+const fabTop = $('fabTop');
+const fabBottom = $('fabBottom');
 
-// 显隐控制：仅「无限模式数据表」显示；已全部加载完毕时置灰
+// 显隐控制：仅「无限模式数据表」显示；两段各自维护禁用/加载态
 function updateFabEnd() {
   const tab = state.openTabs.find(t => tabKey(t) === state.activeTabKey);
   const active = tab && tab.table !== '__SCHEMA__' && tab.loadMode === 'infinite'
@@ -4563,14 +4599,20 @@ function updateFabEnd() {
                  && document.getElementById('infiniteContainer');
   if (!active) {
     fab.classList.remove('show');
-    fab.disabled = true;
+    fabTop.disabled = fabBottom.disabled = true;
+    fabTop.classList.remove('loading');
+    fabBottom.classList.remove('loading');
     return;
   }
   fab.classList.add('show');
-  // 仅「正在跳转中」禁用（防连点重入）；底到了也允许再次点击直达底部
-  // （例如向上回溯翻阅前面行后，再一键跳回末尾）
-  fab.disabled = !!tab._jumping;
-  fab.classList.toggle('loading', !!tab._jumping);
+  // 底到了也允许再次点击直达底部（向上回溯翻阅过前面行后，可一键跳回末尾）；
+  // 仅「正在执行该方向」时禁用，防连点重入
+  const upBusy = !!tab._jumpingTop;
+  const downBusy = !!tab._jumping;
+  fabTop.disabled = upBusy;
+  fabTop.classList.toggle('loading', upBusy);
+  fabBottom.disabled = downBusy;
+  fabBottom.classList.toggle('loading', downBusy);
 }
 
 /* 快速到底：大块查询 + 批量构建 HTML + 批量插入 DOM。
@@ -4755,7 +4797,110 @@ async function jumpToEnd() {
   }
   updateFabEnd();
 }
-fab.addEventListener('click', jumpToEnd);
+fabBottom.addEventListener('click', jumpToEnd);
+
+/* 一键到第一行（「到底」的镜像）
+   分两种情形，别混为一谈：
+   ① 当前渲染内容本就是第 1 行起（普通增量加载 / 已到过头）→ 只需把滚动条推回顶部；
+   ② 曾一键到底（tbody 只保留末页，或向上回溯过几页）→ 屏幕上的首行并不是表第 1 行，
+      单纯 scrollTop=0 只会停在第 N 页开头，必须重新查「第 1 页」并把 tbody 整块换掉。
+   换掉后把反向回溯状态复位（_topOffset=0、_topFinished=true），向下滚动仍可继续增量加载 */
+async function jumpToStartViaFirstPage(db, tab) {
+  const t = db.tables.find(x => x.name === tab.table);
+  if (!t) return false;
+  const total = tab.infiniteTotal || 0;
+  if (total === 0) return true;
+
+  const pageSize = tab.pageSize;
+  const where = buildWhereClause(tab, t);
+  const orderBy = buildOrderByClause(tab, t);
+  let sql, params;
+  if (where) {
+    sql = `SELECT * FROM "${tab.table}" WHERE ${where.sql}${orderBy} LIMIT ${pageSize} OFFSET 0`;
+    params = where.params;
+  } else {
+    sql = `SELECT * FROM "${tab.table}"${orderBy} LIMIT ${pageSize} OFFSET 0`;
+    params = [];
+  }
+
+  let rows = [];
+  try {
+    const stmt = db.db.prepare(sql);
+    if (params.length) stmt.bind(params);
+    while (stmt.step()) rows.push(stmt.getAsObject());
+    stmt.free();
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
+
+  const c = $('infiniteContainer');
+  const tbody = $('infiniteTbody');
+  if (!tbody) return false;
+  tbody.innerHTML = buildRowsHtml(rows, tab._columns, 0);
+  applyColFit();   // 整块替换，重新全量测量
+
+  // 已加载行数回到「一页」；是否全部加载完取决于总行数（小表一页就装下）
+  tab.infiniteCount = rows.length;
+  tab.infiniteFinished = total <= rows.length;
+  tab._topOffset = 0;                    // 屏上首行 = 表第 1 行
+  tab._topFinished = true;               // 上面没有更早的行，不该再触发向上回溯
+  tab._loadingUp = false;
+  tab._loading = false;
+  updateStatsNumbers(tab);
+
+  const sentinel = $('infiniteSentinel');
+  if (sentinel) {
+    if (tab.infiniteFinished) {
+      sentinel.innerHTML = `<span class="end-mark">✓</span><span>已加载全部 ${formatNum(total)} 行</span>`;
+      sentinel.onclick = null;
+    } else {
+      sentinel.innerHTML = `<span class="spinner"></span><span>继续加载</span>`;
+    }
+  }
+  // 向下还有数据 → 重新挂 observer，恢复「滚到底自动加载」
+  if (tab.infiniteFinished) {
+    if (state.infiniteObserver) state.infiniteObserver.disconnect();
+  } else {
+    setupInfiniteObserver(db, tab);
+  }
+
+  if (c) c.scrollTop = 0;
+  return true;
+}
+
+async function jumpToStart() {
+  const tab = state.openTabs.find(t => tabKey(t) === state.activeTabKey);
+  if (!tab || tab.table === '__SCHEMA__' || tab.loadMode !== 'infinite') return;
+  if (tab._jumpingTop || tab._jumping) return;      // 防重入
+  const db = state.databases.find(d => d.id === tab.dbId);
+  if (!db) return;
+  const c = $('infiniteContainer');
+  if (!c) return;
+
+  // 情形①：内容从第 1 行开始，滚动条推回顶部即可（没有更早的数据要拉）
+  if (!tab._topOffset) {
+    if (c.scrollTop <= 0) { toast('已经在第一行'); return; }
+    c.scrollTop = 0;
+    return;
+  }
+
+  tab._jumpingTop = true;
+  updateFabEnd();
+  // try/finally：中途抛错也要复位标记，否则该段会永久置灰、再也点不动
+  let ok = false;
+  try {
+    ok = await jumpToStartViaFirstPage(db, tab);
+  } catch (e) {
+    console.error(e);
+  } finally {
+    tab._jumpingTop = false;
+    updateFabEnd();
+  }
+  toast(ok ? '已回到第一行' : '回到第一行失败', ok ? 'success' : 'error');
+}
+
+fabTop.addEventListener('click', jumpToStart);
 
 // 反向无限滚动：#infiniteContainer 向上翻到顶（scrollTop 接近 0）时，
 // 若处于「一键到底（末页）」状态，自动补加载上一页（捕获阶段，#infiniteContainer 重建也不丢失）
