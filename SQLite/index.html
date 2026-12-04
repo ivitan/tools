@@ -4593,13 +4593,39 @@ function toastImportFailed(failedList) {
   toast(lines.join('\n'), 'err', 4000);
 }
 
-// 悬浮跳转按钮：单个按钮，方向由「向下还能不能取到新行」决定
+// 悬浮跳转按钮：单个按钮，方向由「离哪一端更有用」决定
 const fab = $('fabEnd');
 
-// 到底（infiniteFinished）之后下方没有新数据，唯一有意义的动作是回第一行；
-// 其余情况都以「去末尾」为主路径——这也符合浏览长表的实际动线
+// 距底阈值：贴近底部才算「在底部」；离开一段才改判「下去」。
+// 两个值不相等是滞回——否则正好停在边界时，滚动里每一像素都可能让图标来回翻
+const FAB_AT_BOTTOM = 24;
+const FAB_LEAVE_BOTTOM = 64;
+
+/* 方向判定分两层，别混为一谈：
+   ① 向下还能取到新行（未到底）→ 一定向下，这是唯一能拿到新数据的路径；
+   ② 已经到底 → 下方没有新数据了，但仍要能在「回第一行」和「回末尾」之间走：
+      停在底部时给 ↑（回第一行），往上翻看了一段就给 ↓（回到末尾）。
+      少了这一层，到底后往上翻几行就再也没有「回到底部」的入口 */
 function fabDirection(tab) {
-  return tab.infiniteFinished ? 'up' : 'down';
+  if (!tab.infiniteFinished) { tab._fabDir = 'down'; return 'down'; }
+  const c = document.getElementById('infiniteContainer');
+  if (!c || !c.clientHeight) return 'up';
+  const dist = c.scrollHeight - c.clientHeight - c.scrollTop;   // 距底距离
+  const prev = tab._fabDir;
+  let dir;
+  if (dist <= FAB_AT_BOTTOM) dir = 'up';
+  else if (dist >= FAB_LEAVE_BOTTOM) dir = 'down';
+  // 临界带内保持上一方向（首次无历史时按中点判），避免图标在边界抖动
+  else dir = prev || (dist < (FAB_AT_BOTTOM + FAB_LEAVE_BOTTOM) / 2 ? 'up' : 'down');
+  tab._fabDir = dir;
+  return dir;
+}
+
+// 滚动时刷新方向：80ms 尾随节流，滚动再密也只改几个 class，不重渲染表格
+let _fabSyncTimer = 0;
+function scheduleFabSync() {
+  if (_fabSyncTimer) return;
+  _fabSyncTimer = setTimeout(() => { _fabSyncTimer = 0; updateFabEnd(); }, 80);
 }
 
 // 显隐控制：仅「无限模式数据表」显示；方向与禁用/加载态一起刷新
@@ -4633,7 +4659,9 @@ function updateFabEnd() {
   fab.classList.toggle('loading', busy);
 
   // 文案跟随方向；无变化时不写属性，避免滚动时反复触发样式重算
-  const label = dir === 'up' ? '跳到第一行' : '跳到最后一行';
+  const label = dir === 'up' ? '跳到第一行'
+              : tab.infiniteFinished ? '回到最后一行'   // 数据已全部在手，只是把视口挪回去
+              : '跳到最后一行';
   if (fab.dataset.tip !== label) {
     fab.dataset.tip = label;
     fab.setAttribute('aria-label', label);
@@ -4775,7 +4803,11 @@ async function jumpToEnd() {
       const atBottom = c.scrollTop + c.clientHeight >= sh - 4;
       const stable = sh === lastSh;         // 连续两轮相同 → 布局已稳定
       lastSh = sh;
-      if ((!atBottom || !stable) && ++tries < 50) setTimeout(keepBottom, 100);
+      if ((!atBottom || !stable) && ++tries < 50) {
+        setTimeout(keepBottom, 100);
+      } else {
+        updateFabEnd();                     // 落底后方向该翻成「上去」，主动同步一次
+      }
     };
     keepBottom();
     return;
@@ -4818,6 +4850,8 @@ async function jumpToEnd() {
     lastSh = sh;
     if ((!atBottom || !stable) && ++tries < 50) {
       setTimeout(keepBottom, 100);
+    } else {
+      updateFabEnd();                   // 落底后方向翻成「上去」，主动同步
     }
   };
   keepBottom();
@@ -4914,6 +4948,7 @@ async function jumpToStart() {
   if (!tab._topOffset) {
     if (c.scrollTop <= 0) { toast('已经在第一行'); return; }
     c.scrollTop = 0;
+    updateFabEnd();                     // 回顶后方向应翻成「下去」
     return;
   }
 
@@ -4939,6 +4974,9 @@ document.addEventListener('scroll', (e) => {
   if (!(c instanceof Element) || c.id !== 'infiniteContainer') return;
   const tab = getActiveDataTab();
   if (!tab || tab.table === '__SCHEMA__' || tab.loadMode !== 'infinite') return;
+  // 图标方向依赖「距底部多远」，必须放在下面的早退之前——那几个 return 会挡掉
+  // 绝大多数滚动事件（如 _topFinished 时），放在后面就永远刷新不到
+  scheduleFabSync();
   if (tab._topOffset === undefined || tab._topFinished || tab._loadingUp) return;
   // 跳转过程中 DOM 会被整块替换，浏览器可能短暂把 scrollTop 夹回顶部，
   // 误触发「向上补一页」，结果到底后看到的不是末页而是更早的行——跳转期间一律不回溯
