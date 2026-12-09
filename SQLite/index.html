@@ -1333,12 +1333,43 @@
     color: #fff;
   }
 }
+  /* 「已选 N」：既是计数也是开关——点一下只显示已勾选的候选，再点恢复全部。
+     用按钮形态（而非纯文字）表达可点击，hover/激活态与面板内其它小按钮同语言 */
   .col-filter-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 21px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    font-family: inherit;
     font-size: 10.5px;
     font-weight: 600;
     color: var(--primary);
     white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
   }
+@media (hover: hover) and (pointer: fine) {
+  .col-filter-count:hover { background: var(--primary-soft); }
+}
+  .col-filter-count:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  /* 激活态：正在「只看已选」，用主色描边锁住状态（不用实心，避免和右侧「确认」抢视觉） */
+  .col-filter-count.is-active {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+  }
+  /* 候选区进入「只看已选」时，边框同步主色，让列表范围变化有出处 */
+  .col-filter-options.is-only-checked { border-color: var(--primary); }
+  .col-filter-empty {
+    padding: 12px 8px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .col-filter-empty[hidden] { display: none; }
   .col-filter-options {
     display: flex;
     flex-direction: column;
@@ -4030,6 +4061,8 @@ function buildFilterPanelHtml(tab, colName) {
     }
   }
   const checkedCount = pendingChecks.length;
+  // 空状态占位：只在有候选时插入，避免「该列暂无数据」时多出一个空框
+  const emptyHint = optionsHtml ? `<div class="col-filter-empty" hidden></div>` : '';
   return `
     <div class="col-filter-input-wrap" data-col-input="${escapeHtml(colName)}">
       <div class="col-filter-panel">
@@ -4040,10 +4073,10 @@ function buildFilterPanelHtml(tab, colName) {
         <div class="col-filter-tools">
           <button type="button" class="col-filter-tool-btn" data-col-selectall="${escapeHtml(colName)}">全选</button>
           <button type="button" class="col-filter-tool-btn" data-col-clearchecks="${escapeHtml(colName)}">清空勾选</button>
-          ${checkedCount ? `<span class="col-filter-count">已选 ${checkedCount}</span>` : ''}
+          ${checkedCount ? `<button type="button" class="col-filter-count" data-col-onlychecked="${escapeHtml(colName)}" data-tip="只看已勾选的项" aria-pressed="false">已选 ${checkedCount}</button>` : ''}
           <button type="button" class="col-filter-tool-btn col-filter-confirm" data-col-confirm="${escapeHtml(colName)}">确认</button>
         </div>
-        <div class="col-filter-options">${optionsHtml}</div>
+        <div class="col-filter-options">${optionsHtml}${emptyHint}</div>
         ${footHtml}
         <div class="col-filter-foot">
           <button type="button" class="col-filter-tool-btn col-hide-col" data-col-hide="${escapeHtml(colName)}" data-tip="在表格中隐藏此列" aria-label="在表格中隐藏此列">隐藏此列</button>
@@ -5688,15 +5721,54 @@ function pendingLikeOf(tab, colName) {
   return tab._pendingLike[colName];
 }
 
-// 按关键词过滤面板候选词显示（纯 DOM，不触发查询）
+// 面板候选可见性：叠加「模糊词」与「只看已选」两个条件（纯 DOM，不触发查询）
+// q 省略时取输入框当前值；返回可见行数（用于空状态提示）
+function applyPanelOptionVisibility(colName, q) {
+  const wrap = document.querySelector(`[data-col-input="${cssEscape(colName)}"]`);
+  if (!wrap) return 0;
+  const tab = getActiveDataTab();
+  const inputEl = wrap.querySelector('.col-filter-input');
+  const s = (typeof q === 'string' ? q : (inputEl ? inputEl.value : '')).trim().toLowerCase();
+  const only = wrap.dataset.onlyChecked === '1';
+  const arr = tab ? pendingChecksOf(tab, colName) : [];
+  let shown = 0;
+  wrap.querySelectorAll('.col-filter-option').forEach(o => {
+    const val = o.hasAttribute('data-isnull') ? null : o.dataset.val;
+    const v = (o.dataset.val || '').toLowerCase();
+    const byText = !s || v.includes(s);
+    const byChecked = !only || arr.some(x => x === val);
+    const hit = byText && byChecked;
+    o.style.display = hit ? '' : 'none';
+    if (hit) shown++;
+  });
+  const hint = wrap.querySelector('.col-filter-empty');
+  if (hint) {
+    hint.hidden = shown > 0;
+    hint.textContent = only ? '没有已勾选的项' : '无匹配项';
+  }
+  return shown;
+}
 function filterPanelOptions(colName, q) {
+  applyPanelOptionVisibility(colName, q);
+}
+
+// 「只看已选」开关：只切换候选列表的显示范围，不动 pending、不触发查询
+function setPanelOnlyChecked(colName, on) {
   const wrap = document.querySelector(`[data-col-input="${cssEscape(colName)}"]`);
   if (!wrap) return;
-  const s = (q || '').trim().toLowerCase();
-  wrap.querySelectorAll('.col-filter-option').forEach(o => {
-    const v = (o.dataset.val || '').toLowerCase();
-    o.style.display = (!s || v.includes(s)) ? '' : 'none';
-  });
+  wrap.dataset.onlyChecked = on ? '1' : '0';
+  const chip = wrap.querySelector('.col-filter-count');
+  if (chip) {
+    chip.classList.toggle('is-active', on);
+    chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+    chip.dataset.tip = on ? '显示全部候选' : '只看已勾选的项';
+  }
+  const opts = wrap.querySelector('.col-filter-options');
+  if (opts) {
+    opts.classList.toggle('is-only-checked', on);
+    opts.scrollTop = 0;
+  }
+  applyPanelOptionVisibility(colName);
 }
 
 // 刷新面板内「已选 N」计数 + 同步 checkbox checked 态（与 pending 数组保持一致）
@@ -5711,16 +5783,28 @@ function refreshPanelCount(tab, colName) {
   });
   const tools = wrap.querySelector('.col-filter-tools');
   if (!tools) return;
-  const old = tools.querySelector('.col-filter-count');
-  const html = arr.length ? `<span class="col-filter-count">已选 ${arr.length}</span>` : '';
-  if (old) {
-    if (html) old.outerHTML = html;
-    else old.remove();
-  } else if (html) {
-    const confirmBtn = tools.querySelector('[data-col-confirm]');
-    if (confirmBtn) confirmBtn.insertAdjacentHTML('beforebegin', html);
-    else tools.insertAdjacentHTML('beforeend', html);
+  let chip = tools.querySelector('.col-filter-count');
+  // 勾选被清空 → 计数条消失；若正处于「只看已选」，自动退出，否则列表会空成一片
+  if (!arr.length) {
+    if (chip) chip.remove();
+    if (wrap.dataset.onlyChecked === '1') setPanelOnlyChecked(colName, false);
+    return;
   }
+  if (!chip) {
+    chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'col-filter-count';
+    chip.dataset.colOnlychecked = colName;
+    chip.dataset.tip = '只看已勾选的项';
+    chip.setAttribute('aria-pressed', 'false');
+    const confirmBtn = tools.querySelector('[data-col-confirm]');
+    if (confirmBtn) confirmBtn.parentNode.insertBefore(chip, confirmBtn);
+    else tools.appendChild(chip);
+  }
+  chip.textContent = `已选 ${arr.length}`;
+  chip.classList.toggle('is-active', wrap.dataset.onlyChecked === '1');
+  // 勾选变化后重新套用可见性：只看已选模式下取消勾选，该行应立即移出视野
+  applyPanelOptionVisibility(colName);
 }
 
 // 点击交互：toggle / × / 全选 / 清空勾选 / 确认 / 列头切换
@@ -5838,6 +5922,15 @@ document.addEventListener('click', (e) => {
       resetTabLoading(tab);
       preserveGridScroll(() => renderContent());
     }
+    e.stopPropagation();
+    return;
+  }
+  // 「已选 N」→ 切换只看已勾选（再点一次恢复全部候选）
+  const onlyBtn = e.target.closest('[data-col-onlychecked]');
+  if (onlyBtn) {
+    const colName = onlyBtn.dataset.colOnlychecked;
+    const wrap = document.querySelector(`[data-col-input="${cssEscape(colName)}"]`);
+    if (wrap) setPanelOnlyChecked(colName, wrap.dataset.onlyChecked !== '1');
     e.stopPropagation();
     return;
   }
