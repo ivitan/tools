@@ -3825,6 +3825,8 @@ function renderInfiniteGrid(db, tab) {
   tab._loadingUp = false;
   tab._jumping = false;           // 一键到底进行中
   tab._jumpingTop = false;        // 一键到第一行进行中（重渲染时一并清掉，否则按钮会永久置灰）
+  // 上一轮排队的兜底加载作废：否则它会在新表上多取一批，导致首屏多出一页数据
+  if (tab._loadTimer) { clearTimeout(tab._loadTimer); tab._loadTimer = 0; }
 
   const t = db.tables.find(x => x.name === tab.table);
   if (!t) {
@@ -3886,6 +3888,30 @@ function renderInfiniteGrid(db, tab) {
   setupInfiniteObserver(db, tab);
 
   loadInfiniteBatch(db, tab);
+}
+
+/* 距底判定：滚动容器离底部不足 600px（约一屏）就认为该补数据了。
+   留出提前量，是为了让新行在用户真正滚到底之前就到位，
+   避免每次滚到底都要先看到一段空白再等加载。*/
+const INF_PRELOAD_PX = 600;
+function infiniteNearBottom(c) {
+  // clientHeight 为 0 说明还没布局（或容器被隐藏），此时「距底」没有意义，
+  // 不能当成「已在底部」，否则会一路把整表都拉进 DOM
+  if (!c || !c.clientHeight) return false;
+  return (c.scrollHeight - c.clientHeight - c.scrollTop) <= INF_PRELOAD_PX;
+}
+
+/* 兜底加载：由滚动位置驱动，不依赖 IntersectionObserver 的「进入」事件。
+   IO 只在交叉状态翻转时回调——若哨兵一直停在可视区（视口很高、每页行数很小），
+   或某次回调因故被跳过，就再也没有下一次触发，表现就是「滚到某处不动了」。
+   这里用 16ms 节流合并同一帧内的多次滚动事件。*/
+function scheduleInfiniteLoad(db, tab) {
+  if (!db || !tab || tab._loadTimer || tab.infiniteFinished) return;
+  tab._loadTimer = setTimeout(() => {
+    tab._loadTimer = 0;
+    if (getActiveDataTab() !== tab || tab.infiniteFinished || tab._loading) return;
+    if (infiniteNearBottom($('infiniteContainer'))) loadInfiniteBatch(db, tab);
+  }, 16);
 }
 
 function setupInfiniteObserver(db, tab) {
@@ -4399,7 +4425,9 @@ function autoFitColumns(table, opts) {
   if (incremental) trs = trs.slice((opts && opts.fromRow) || 0);
   if (trs.length > COL_FIT_ROWS) trs = trs.slice(0, COL_FIT_ROWS);
   // 行号列是粗体 + tabular-nums，字体与普通单元格不同，单独取一次供 canvas 测量
-  const rowNumFont = trs.length ? cellFont(trs[0].children[0]) : baseFont;
+  // 取不到单元格时（极端：所有列都被隐藏，行里没有 td）退回基准字体，
+  // 否则 getComputedStyle(undefined) 会抛错，把整批加载打断
+  const rowNumFont = (trs.length && trs[0].children.length) ? cellFont(trs[0].children[0]) : baseFont;
 
   // ① canvas 粗估：快，但有偏差（tabular-nums / italic / 中文字体回退 / letter-spacing）
   //    行号列（i=0）也要测：行号到 6 位（如 208226）时会超出原先固定的 50px，
@@ -4531,12 +4559,40 @@ function applyColFit(opts) {
   autoFitColumns(table, Object.assign({}, opts, { tab, cache }));
 }
 
+/* 加载下一批：外层只负责「加锁 / 解锁 / 兜底」，
+   真正的查询与渲染在 loadInfiniteBatchInner 里。
+   为什么要这一层：`_loading` 若因渲染阶段抛错没复位，之后所有触发（滚动、IO、
+   补加载）都会被这个标志挡回去，表现为「滚到某一行就再也滚不动」。*/
 function loadInfiniteBatch(db, tab) {
   if (tab._loading || tab.infiniteFinished) return;
   tab._loading = true;
+  try {
+    loadInfiniteBatchInner(db, tab);
+  } catch (e) {
+    console.error(e);
+    const sentinel = $('infiniteSentinel');
+    if (sentinel) {
+      sentinel.innerHTML = `<span style="color:var(--danger);">加载失败，点击重试</span>`;
+      sentinel.onclick = () => {
+        sentinel.innerHTML = `<span class="spinner"></span><span>正在加载</span>`;
+        sentinel.onclick = null;
+        loadInfiniteBatch(db, tab);
+      };
+    }
+  } finally {
+    tab._loading = false;
+  }
+  // 本批渲染完，屏上内容仍没填满一屏（视口很高 / 每页行数很小）→ 继续补下一批。
+  // IntersectionObserver 只在「进入」时回调一次，哨兵一直停在可视区里就再也不会触发
+  if (!tab.infiniteFinished) {
+    const c = $('infiniteContainer');
+    if (c && infiniteNearBottom(c)) scheduleInfiniteLoad(db, tab);
+  }
+}
 
+function loadInfiniteBatchInner(db, tab) {
   const t = db.tables.find(x => x.name === tab.table);
-  if (!t) { tab._loading = false; return; }
+  if (!t) return;
 
   // offset 统一取「已加载行数」，保证与普通分页路径口径一致
   const offset = tab.infiniteCount || 0;
@@ -4560,13 +4616,11 @@ function loadInfiniteBatch(db, tab) {
     stmt.free();
   } catch (e) {
     console.error(e);
-    tab._loading = false;
     const sentinel = $('infiniteSentinel');
     if (sentinel) sentinel.innerHTML = `<span style="color:var(--danger);">加载失败，点击重试</span>`;
     if (sentinel) sentinel.onclick = () => {
       sentinel.innerHTML = `<span class="spinner"></span><span>正在加载</span>`;
       sentinel.onclick = null;
-      tab._loading = false;
       loadInfiniteBatch(db, tab);
     };
     return;
@@ -4602,7 +4656,6 @@ function loadInfiniteBatch(db, tab) {
     if (sentinel) sentinel.innerHTML = `<span class="spinner"></span><span>继续加载</span>`;
   }
 
-  tab._loading = false;
   updateFabEnd();
 }
 
@@ -5010,6 +5063,14 @@ document.addEventListener('scroll', (e) => {
   // 图标方向依赖「距底部多远」，必须放在下面的早退之前——那几个 return 会挡掉
   // 绝大多数滚动事件（如 _topFinished 时），放在后面就永远刷新不到
   scheduleFabSync();
+  // 向下补数据同样放在早退之前：只要还有未加载的行、滚动接近底部，就继续取下一批。
+  // 这是 IO 之外的独立触发路径，IO 漏掉一次也不会让列表永久停住
+  if (!tab.infiniteFinished && !tab._jumping && !tab._jumpingTop && !tab._loading) {
+    if (infiniteNearBottom(c)) {
+      const db = state.databases.find(d => d.id === tab.dbId);
+      if (db) scheduleInfiniteLoad(db, tab);
+    }
+  }
   if (tab._topOffset === undefined || tab._topFinished || tab._loadingUp) return;
   // 跳转过程中 DOM 会被整块替换，浏览器可能短暂把 scrollTop 夹回顶部，
   // 误触发「向上补一页」，结果到底后看到的不是末页而是更早的行——跳转期间一律不回溯
