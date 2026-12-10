@@ -4049,10 +4049,126 @@ function getColumnStats(db, tab, colName) {
   return result;
 }
 
+/* 按关键词从库里查「匹配的候选值」。
+   为什么需要这一步：面板初始候选只取全表前 COL_STATS_LIMIT(30) 个高频值，
+   低频值压根不在列表里。如果输入关键词时只做「本地过滤」，一个都筛不出来
+   （列表空成一片），可点「确认」又确实按 LIKE 过滤出了结果——面板与实际结果对不上。
+   这里用与 buildWhereClause 完全一致的 LIKE 语义（CAST(...) AS TEXT LIKE '%kw%'），
+   保证「面板列出来的就是点确认后会命中的值」。 */
+function searchColumnValues(db, tab, colName, kw) {
+  const out = { entries: [], more: false, error: null };
+  const k = (kw || '').trim();
+  if (!db || !k) return out;
+  try {
+    const stmt = db.db.prepare(
+      `SELECT CAST("${colName}" AS TEXT) AS v, COUNT(*) AS c ` +
+      `FROM "${tab.table}" WHERE CAST("${colName}" AS TEXT) LIKE ? ` +
+      `GROUP BY v ORDER BY c DESC LIMIT ${COL_STATS_LIMIT + 1}`
+    );
+    stmt.bind([`%${k}%`]);
+    while (stmt.step()) {
+      const o = stmt.getAsObject();
+      out.entries.push({ v: o.v === undefined ? null : o.v, c: o.c });
+    }
+    stmt.free();
+    if (out.entries.length > COL_STATS_LIMIT) {
+      out.more = true;
+      out.entries.length = COL_STATS_LIMIT;
+    }
+  } catch (e) {
+    out.error = e.message || String(e);
+  }
+  return out;
+}
+
+/* 重绘面板候选区（只换 .col-filter-options 内容 + 底部说明，不动输入框与工具栏，
+   避免打字过程中焦点/光标被重置）。
+   mode='all'    → 恢复完整高频候选（关键词清空时）
+   mode='search' → 展示关键词匹配到的值 */
+function paintPanelOptions(tab, colName, entries, more, kw, mode) {
+  const wrap = document.querySelector(`[data-col-input="${cssEscape(colName)}"]`);
+  if (!wrap) return;
+  const opts = wrap.querySelector('.col-filter-options');
+  if (!opts) return;
+  const arr = pendingChecksOf(tab, colName);
+  const s = (kw || '').trim().toLowerCase();
+  opts.innerHTML = entries.map(en => filterOptionRowHtml(colName, en, arr, '')).join('') +
+                   `<div class="col-filter-empty" hidden></div>`;
+  // 底部说明：搜索态给出「匹配了多少个」，否则沿用高频候选提示
+  let moreEl = wrap.querySelector('.col-filter-more');
+  let moreText = '';
+  if (mode === 'search') {
+    if (more) moreText = `匹配值超过 ${COL_STATS_LIMIT} 个，仅显示前 ${COL_STATS_LIMIT} 个，可再补几个字缩小范围`;
+    else if (entries.length) moreText = `匹配 ${entries.length} 个值`;
+  } else if (more) {
+    moreText = `仅显示前 ${COL_STATS_LIMIT} 个高频值，输入关键词可搜索全部值`;
+  }
+  if (moreText) {
+    if (!moreEl) {
+      moreEl = document.createElement('div');
+      moreEl.className = 'col-filter-more';
+      opts.parentNode.insertBefore(moreEl, opts.nextSibling);
+    }
+    moreEl.textContent = moreText;
+  } else if (moreEl) {
+    moreEl.remove();
+  }
+  const shown = applyPanelOptionVisibility(colName, s);
+  // 空列表文案区分「关键词没命中」和「只看已选但没有勾选项」
+  const hint = wrap.querySelector('.col-filter-empty');
+  if (hint && shown === 0) {
+    hint.textContent = wrap.dataset.onlyChecked === '1'
+      ? '没有已勾选的项'
+      : (s ? `没有匹配「${kw.trim()}」的值` : '无匹配项');
+  }
+}
+
+// 输入关键词 → 去抖后向库里查匹配值（160ms：连续敲键只查最后一次）
+const PANEL_SEARCH_DEBOUNCE = 160;
+function schedulePanelSearch(tab, colName, kw) {
+  if (!tab) return;
+  if (!tab._panelSearch) tab._panelSearch = {};
+  if (tab._panelSearch[colName]) { clearTimeout(tab._panelSearch[colName]); tab._panelSearch[colName] = 0; }
+  const db = state.databases.find(d => d.id === tab.dbId);
+  const k = (kw || '').trim();
+  if (!k) {
+    // 清空关键词 → 立刻恢复完整候选（走统计缓存，不查库）
+    const stats = db ? getColumnStats(db, tab, colName) : { entries: [], more: false };
+    paintPanelOptions(tab, colName, stats.entries, stats.more, '', 'all');
+    return;
+  }
+  tab._panelSearch[colName] = setTimeout(() => {
+    tab._panelSearch[colName] = 0;
+    if (tab._openFilterCol !== colName) return;
+    const wrap = document.querySelector(`[data-col-input="${cssEscape(colName)}"]`);
+    const inp = wrap && wrap.querySelector('.col-filter-input');
+    if (!inp || inp.value.trim() !== k) return;   // 已继续输入，交给下一次定时器
+    const res = searchColumnValues(db, tab, colName, k);
+    if (res.error) return;
+    paintPanelOptions(tab, colName, res.entries, res.more, k, 'search');
+  }, PANEL_SEARCH_DEBOUNCE);
+}
+
 /* 构建列筛选面板 HTML。
    面板内的勾选/输入都操作 pending 副本（tab._pendingChecks/_pendingLike），
    不直接触发表格重渲染；点「确认」才一次性写回 tab.columnChecks/columnFilters。
    取消关闭（ESC / 点击外部 / 再次点击 ⌕）则 pending 丢弃，保留原筛选*/
+function filterOptionRowHtml(colName, en, pendingChecks, s) {
+  const isNull = en.v === null;
+  const raw = isNull ? '' : String(en.v);
+  const checked = isNull ? pendingChecks.includes(null) : pendingChecks.includes(raw);
+  const valAttr = escapeHtml(raw);
+  const isNullAttr = isNull ? ' data-isnull="1"' : '';
+  // 初始渲染时若已有模糊词，先按词把明显不匹配的行藏掉，避免重开面板闪一下全量列表
+  const hiddenAttr = (s && !raw.toLowerCase().includes(s)) ? ' style="display:none;"' : '';
+  return `
+    <label class="col-filter-option" data-val="${valAttr}"${isNullAttr}${hiddenAttr} title="${isNull ? 'NULL' : valAttr}">
+      <input type="checkbox" data-col-check="${escapeHtml(colName)}" value="${valAttr}"${isNullAttr}${checked ? ' checked' : ''}>
+      <span class="opt-val">${isNull ? '<i class="opt-null">NULL</i>' : escapeHtml(raw)}</span>
+      <span class="opt-count">${formatNum(en.c)}</span>
+    </label>`;
+}
+
 function buildFilterPanelHtml(tab, colName) {
   const pendingChecks = (tab._pendingChecks && tab._pendingChecks[colName]) || [];
   const pendingLike = (tab._pendingLike && tab._pendingLike[colName]) || '';
@@ -4067,22 +4183,9 @@ function buildFilterPanelHtml(tab, colName) {
       footHtml = `<div class="col-filter-more">该列暂无数据</div>`;
     } else {
       const s = (pendingLike || '').trim().toLowerCase();
-      optionsHtml = stats.entries.map(en => {
-        const isNull = en.v === null;
-        const raw = isNull ? '' : String(en.v);
-        const checked = isNull ? pendingChecks.includes(null) : pendingChecks.includes(raw);
-        const valAttr = escapeHtml(raw);
-        const isNullAttr = isNull ? ' data-isnull="1"' : '';
-        const hiddenAttr = (s && !raw.toLowerCase().includes(s)) ? ' style="display:none;"' : '';
-        return `
-          <label class="col-filter-option" data-val="${valAttr}"${isNullAttr}${hiddenAttr} title="${isNull ? 'NULL' : valAttr}">
-            <input type="checkbox" data-col-check="${escapeHtml(colName)}" value="${valAttr}"${isNullAttr}${checked ? ' checked' : ''}>
-            <span class="opt-val">${isNull ? '<i class="opt-null">NULL</i>' : escapeHtml(raw)}</span>
-            <span class="opt-count">${formatNum(en.c)}</span>
-          </label>`;
-      }).join('');
+      optionsHtml = stats.entries.map(en => filterOptionRowHtml(colName, en, pendingChecks, s)).join('');
       if (stats.more) {
-        footHtml = `<div class="col-filter-more">仅显示前 ${COL_STATS_LIMIT} 个高频值，其余可用输入框模糊筛选</div>`;
+        footHtml = `<div class="col-filter-more">仅显示前 ${COL_STATS_LIMIT} 个高频值，输入关键词可搜索全部值</div>`;
       }
     }
   }
@@ -5654,6 +5757,10 @@ function setFilterPanelOpen(tab, colName) {
   const input = document.querySelector(`[data-col-input-field="${cssEscape(colName)}"]`);
   if (input) { input.focus({ preventScroll: true }); input.select(); }
   placeAllSearchClears();
+  // 面板带已有模糊词打开时，候选列表也要切到「搜索态」：
+  // 否则列表仍是前 30 高频值（本地过滤后可能空成一片），与实际生效的筛选不符
+  const pend = (tab._pendingLike && tab._pendingLike[colName]) || '';
+  if (pend.trim()) schedulePanelSearch(tab, colName, pend);
 }
 
 // 关闭并丢弃 pending（用于 ESC / 点击外部 / 再次点 ⌕）
@@ -6007,6 +6114,7 @@ document.addEventListener('click', (e) => {
         tab._pendingLike[colName] = '';
         clearInputBtn.hidden = true;
         filterPanelOptions(colName, '');
+        schedulePanelSearch(tab, colName, '');   // 恢复完整高频候选（搜索时列表已被替换）
       }
     }
     e.stopPropagation();
@@ -6058,7 +6166,11 @@ document.addEventListener('input', (e) => {
   const clearBtn = row && row.querySelector('.search-clear');
   if (clearBtn) clearBtn.hidden = !input.value;
   placeAllSearchClears();
-  filterPanelOptions(colName, input.value);
+  // 打字意味着「找候选值」：若正处「只看已选」，先退出，否则匹配结果会被勾选条件全挡掉
+  const wrap = input.closest('.col-filter-input-wrap');
+  if (wrap && wrap.dataset.onlyChecked === '1' && input.value.trim()) setPanelOnlyChecked(colName, false);
+  filterPanelOptions(colName, input.value);          // 本地先筛，打字即时反馈
+  schedulePanelSearch(tab, colName, input.value);    // 再去库里补出「前 30 高频值」之外的值
 });
 
 // ESC 关闭面板（丢弃 pending）；排序菜单优先关闭
