@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>视频抽帧工具</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNy41IiBmaWxsPSIjM2I4MmY2Ii8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNCA0KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cmVjdCB4PSIyLjUiIHk9IjUuNSIgd2lkdGg9IjEzIiBoZWlnaHQ9IjEzIiByeD0iMi41Ii8+PHBhdGggZD0iTTE1LjUgMTAuNWw2LTMuMnY5LjRsLTYtMy4yeiIvPjwvZz48L3N2Zz4=">
+<script>
+  /* 首屏渲染前应用主题，避免闪白：优先读本地记录，否则跟随系统 */
+  (function () {
+    try {
+      var k = "vfe-theme";
+      var saved = localStorage.getItem(k);
+      var t = (saved === "light" || saved === "dark")
+        ? saved
+        : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.dataset.theme = t;
+    } catch (e) { document.documentElement.dataset.theme = "light"; }
+  })();
+</script>
+<style>
+  /* 主题令牌：默认浅色，html[data-theme="dark"] 覆盖 */
+  :root{
+    color-scheme:light;
+    --bg:#f8fafc; --panel:#ffffff; --panel-hover:#f1f5f9;
+    --surface:#f1f5f9; --surface-2:#f8fafc;
+    --line:#e2e8f0; --line-soft:#eef2f7; --line-strong:#cbd5e1;
+    --check-border:#94a3b8; --drop-border:#94a3b8;
+    --text:#0f172a; --text-strong:#1f2937; --muted:#475569; --dim:#64748b;
+    --accent:#3b82f6; --accent-2:#2563eb; --accent-dim:rgba(59,130,246,.14);
+    --primary-on:#ffffff; --primary-light:#eff6ff;
+    --badge-bg:#dbeafe; --badge-ink:#2563eb; --row-hover:#eff6ff;
+    --ok:#16a34a; --ok-soft:rgba(22,163,74,.12);
+    --warn:#d97706; --warn-soft:rgba(217,119,6,.13);
+    --danger:#dc2626; --danger-soft:rgba(220,38,38,.10); --danger-border:rgba(220,38,38,.34);
+    --radius:8px; --radius-sm:6px;
+    --shadow:0 1px 2px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.08);
+    --shadow-lg:0 10px 15px -3px rgba(0,0,0,.08),0 4px 6px -2px rgba(0,0,0,.04);
+    --scrollbar-track:#f1f5f9; --scrollbar-thumb:#cbd5e1; --scrollbar-thumb-hover:#94a3b8;
+    --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  }
+  html[data-theme="dark"]{
+    color-scheme:dark;
+    --bg:#0b1220; --panel:#111827; --panel-hover:#1e293b;
+    --surface:#1f2937; --surface-2:#0f172a;
+    --line:#1f2937; --line-soft:#1b2431; --line-strong:#334155;
+    --check-border:#64748b; --drop-border:#475569;
+    --text:#f1f5f9; --text-strong:#e5e7eb; --muted:#9ca3af; --dim:#6b7280;
+    --accent:#60a5fa; --accent-2:#3b82f6; --accent-dim:rgba(96,165,250,.18);
+    --primary-on:#0b1220; --primary-light:rgba(96,165,250,.12);
+    --badge-bg:rgba(30,64,175,.45); --badge-ink:#93c5fd; --row-hover:#1e293b;
+    --ok:#4ade80; --ok-soft:rgba(74,222,128,.12);
+    --warn:#fbbf24; --warn-soft:rgba(251,191,36,.12);
+    --danger:#f87171; --danger-soft:rgba(248,113,113,.12); --danger-border:rgba(248,113,113,.34);
+    --shadow:0 1px 3px rgba(0,0,0,.5);
+    --shadow-lg:0 10px 25px rgba(0,0,0,.5);
+    --scrollbar-track:#1e293b; --scrollbar-thumb:#475569; --scrollbar-thumb-hover:#64748b;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font:13.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    transition:background-color .15s,color .15s;
+  }
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:var(--scrollbar-track);border-radius:3px}
+  ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:3px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--scrollbar-thumb-hover)}
+
+  /* 顶栏 */
+  header.top{position:sticky;top:0;z-index:30;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:var(--shadow)}
+  .top-inner{max-width:1440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 24px;min-height:54px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .logo{width:30px;height:30px;border-radius:7px;flex:0 0 auto;background:var(--accent);display:grid;place-items:center;box-shadow:0 1px 2px rgba(37,99,235,.35)}
+  .logo svg{width:17px;height:17px}
+  h1{font-size:14.5px;margin:0;font-weight:600;letter-spacing:.1px;display:flex;align-items:center;gap:7px;color:var(--text)}
+  .sub{color:var(--dim);font-size:11px;margin-top:1px;line-height:1.4}
+  .top-right{display:flex;gap:8px;align-items:center}
+  .theme-btn{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel);color:var(--muted);cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;transition:background-color .15s,color .15s,border-color .15s}
+  .theme-btn:hover{background:var(--panel-hover);color:var(--text);border-color:var(--line-strong)}
+  .theme-btn:focus{outline:none}
+  .theme-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .theme-btn svg{width:15px;height:15px}
+
+  /* 标题右侧的返回主页入口 */
+  .home-btn{flex:0 0 auto;width:24px;height:24px;display:grid;place-items:center;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);text-decoration:none;margin-left:3px;-webkit-tap-highlight-color:transparent;transition:background-color .15s,color .15s,border-color .15s,transform .1s}
+  .home-btn:hover{background:var(--panel-hover);color:var(--accent);border-color:var(--line-strong)}
+  .home-btn:active{transform:scale(.94)}
+  .home-btn:focus{outline:none}
+  .home-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .home-btn svg{width:15px;height:15px}
+
+  .app{max-width:1440px;margin:0 auto;padding:16px 24px 36px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+  @media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+  /* 卡片 */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:14px;box-shadow:var(--shadow);overflow:hidden;transition:background-color .15s,border-color .15s}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+  .card-h h2{font-size:12.5px;margin:0;font-weight:600;color:var(--text-strong);display:flex;align-items:center;gap:8px}
+  .num{width:19px;height:19px;border-radius:5px;background:var(--badge-bg);color:var(--badge-ink);font:600 11px/19px var(--mono);text-align:center;flex:0 0 auto}
+  .card-b{padding:12px}
+
+  /* 表单 */
+  label.f{display:block;font-size:11.5px;color:var(--muted);margin:0 0 5px}
+  input[type=text],input[type=number],select{
+    width:100%;height:32px;padding:0 9px;background:var(--panel);border:1px solid var(--line-strong);
+    color:var(--text);border-radius:var(--radius-sm);font-size:12.5px;font-family:inherit;outline:none;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+  input::placeholder{color:var(--dim)}
+  input[type=number]{font-family:var(--mono);font-size:12px}
+  select{
+    appearance:none;cursor:pointer;padding-right:26px;
+    background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);
+    background-position:calc(100% - 13px) 13px,calc(100% - 8px) 13px;
+    background-size:5px 5px,5px 5px;background-repeat:no-repeat;
+  }
+  input[type=range]{-webkit-appearance:none;width:100%;height:4px;background:var(--surface);border:1px solid var(--line);border-radius:4px;outline:none;margin:11px 0 5px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid var(--panel);box-shadow:var(--shadow)}
+
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>*{flex:1 1 0;min-width:0}
+  .mt10{margin-top:10px}.mt12{margin-top:12px}.mt14{margin-top:14px}
+
+  /* 按钮 */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 12px;
+    background:var(--panel);border:1px solid var(--line-strong);color:var(--text);
+    border-radius:var(--radius-sm);font-size:12px;font-weight:500;cursor:pointer;
+    transition:background-color .15s,border-color .15s,color .15s;font-family:inherit;white-space:nowrap;flex:0 0 auto;
+  }
+  .btn:hover{background:var(--panel-hover);color:var(--text-strong)}
+  .btn:active{transform:translateY(.5px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--primary-on);font-weight:600;padding:0 20px;height:34px;box-shadow:0 1px 2px rgba(37,99,235,.3)}
+  .btn.primary:hover{background:var(--accent-2);border-color:var(--accent-2)}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn.ghost:hover{background:var(--panel-hover);border-color:var(--line);color:var(--text)}
+  .btn.danger{background:var(--danger-soft);border-color:var(--danger-border);color:var(--danger)}
+  .btn.danger:hover{background:var(--danger-soft);border-color:var(--danger)}
+
+  /* 拖放区 */
+  .drop{
+    border:2px dashed var(--drop-border);border-radius:var(--radius);padding:22px 14px;text-align:center;
+    color:var(--muted);background:var(--surface-2);cursor:pointer;transition:.18s;
+  }
+  .drop:hover,.drop.over{border-color:var(--accent);background:var(--primary-light);color:var(--text)}
+  .drop b{color:var(--accent);font-weight:600}
+  .drop small{display:block;color:var(--dim);font-size:11px;margin-top:5px;line-height:1.55}
+
+  /* 复选 */
+  .chk{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12.5px;color:var(--text);user-select:none;padding:2px 0;line-height:1.5}
+  .chk input{appearance:none;width:14px;height:14px;border:1px solid var(--check-border);border-radius:3px;background:var(--panel);margin:2px 0 0;flex:0 0 auto;cursor:pointer;position:relative;transition:.15s}
+  .chk input:checked{background:var(--accent);border-color:var(--accent)}
+  .chk input:checked::after{content:"";position:absolute;left:3.5px;top:1px;width:4.5px;height:8px;border:2px solid var(--primary-on);border-top:0;border-left:0;transform:rotate(42deg)}
+  .chk:hover input{border-color:var(--accent)}
+  .chk .hint{display:block;color:var(--dim);font-size:11px;line-height:1.5;margin-top:1px}
+
+  /* 未启用区块：靠文字灰度表达，不整体降透明度，否则勾选态看不清 */
+  .pane-off>label.f,.pane-off .chk,.pane-off .hintline,.pane-off>span{color:var(--dim)}
+  .pane-off .chk input:not(:checked){background:var(--surface)}
+
+  /* 分段控件 */
+  .seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:2px;gap:2px}
+  .seg button{flex:1;background:transparent;border:1px solid transparent;color:var(--muted);height:27px;border-radius:5px;font-size:12px;cursor:pointer;font-family:inherit;transition:.15s;white-space:nowrap;padding:0 6px}
+  .seg button:hover{color:var(--text)}
+  .seg button.on{background:var(--panel);border-color:var(--line-strong);color:var(--accent);box-shadow:var(--shadow);font-weight:600}
+
+  /* 视频列表 */
+  .vlist{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+  .vrow{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line-soft);font-size:12px;transition:background-color .12s}
+  .vrow:last-child{border-bottom:0}
+  .vrow:hover{background:var(--row-hover)}
+  .vrow .idx{color:var(--dim);font-family:var(--mono);font-size:10.5px;width:18px;flex:0 0 auto}
+  .vrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+  .vrow .meta{color:var(--dim);font-size:10.5px;font-family:var(--mono);flex:0 0 auto}
+  .vrow .rm{background:none;border:0;color:var(--dim);cursor:pointer;font-size:14px;line-height:1;padding:0 2px;border-radius:3px}
+  .vrow .rm:hover{color:var(--danger);background:var(--danger-soft)}
+  .vrow.act{background:var(--primary-light)}
+  .vrow.act .nm{color:var(--accent);font-weight:600}
+  .vempty{padding:24px 12px;text-align:center;color:var(--dim);font-size:12px}
+
+  /* 状态标签 */
+  .pill{font-size:10.5px;padding:1px 7px;border-radius:4px;background:var(--surface);color:var(--muted);border:1px solid var(--line-strong);white-space:nowrap;font-weight:500}
+  .pill.ok{color:var(--ok);background:var(--ok-soft);border-color:transparent}
+  .pill.err{color:var(--danger);background:var(--danger-soft);border-color:transparent}
+  .pill.warn{color:var(--warn);background:var(--warn-soft);border-color:transparent}
+  .pill.ff{color:var(--badge-ink);background:var(--badge-bg);border-color:transparent}
+
+  /* 进度 */
+  .bar{height:6px;background:var(--surface);border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+  .bar>i{display:block;height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .18s}
+  .stat{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:6px;gap:10px}
+  .stat b{color:var(--text-strong);font-family:var(--mono);font-weight:600}
+
+  /* 预览 */
+  .preview-wrap{margin-top:12px;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#0b1220;position:relative;aspect-ratio:16/9}
+  .preview-wrap canvas{width:100%;height:100%;display:block;object-fit:contain}
+  .preview-wrap .ph{position:absolute;inset:0;display:grid;place-items:center;color:#475569;font-size:12px}
+
+  /* 日志 */
+  .logbox{height:170px;overflow:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font:11.5px/1.62 var(--mono);color:var(--muted)}
+  .logbox div{white-space:pre-wrap;word-break:break-all}
+  .logbox .t{color:var(--dim)}
+  .logbox .ok{color:var(--ok)}
+  .logbox .wn{color:var(--warn)}
+  .logbox .er{color:var(--danger)}
+  .logbox .in{color:var(--accent)}
+
+  /* 折叠说明 */
+  details.help{margin-top:6px}
+  details.help summary{cursor:pointer;color:var(--muted);font-size:11.5px;list-style:none;padding:5px 0;user-select:none}
+  details.help summary::-webkit-details-marker{display:none}
+  details.help summary::before{content:"▸ ";color:var(--dim)}
+  details.help[open] summary::before{content:"▾ "}
+  details.help .body{color:var(--muted);font-size:11.5px;line-height:1.75;border-left:2px solid var(--line);padding-left:11px;margin-top:4px}
+  details.help code,code{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-family:var(--mono);font-size:10.5px;color:var(--badge-ink)}
+
+  .hintline{color:var(--dim);font-size:11px;margin-top:6px;line-height:1.6}
+  .warnline{color:var(--warn);font-size:11px;margin-top:6px;display:none}
+  .warnline.show{display:block}
+  .errline{color:var(--danger);font-size:11px;margin-top:6px;display:none}
+  .errline.show{display:block}
+  .dim{color:var(--dim)}
+  .sep{height:1px;background:var(--line);margin:11px 0}
+  .flexa{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .grow{flex:1}
+  .foot{color:var(--dim);font-size:11px;text-align:center;margin-top:6px}
+  input:disabled,select:disabled{opacity:1;cursor:not-allowed;background:var(--surface);color:var(--dim);border-color:var(--line)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="5.5" width="13" height="13" rx="2.5"/><path d="M15.5 10.5l6-3.2v9.4l-6-3.2z"/>
+        </svg>
+      </div>
+      <div>
+        <h1>视频抽帧工具
+          <a class="home-btn" id="btnHome" href="/" title="返回主页" aria-label="返回主页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.6 10.3 12 3.6l8.4 6.7"/><path d="M5.6 9.1V19a1.4 1.4 0 0 0 1.4 1.4h3.4v-3.8h3.2v3.8H17a1.4 1.4 0 0 0 1.4-1.4V9.1"/>
+            </svg>
+          </a>
+        </h1>
+        <div class="sub">支持海康私有封装 / HEVC · 纯本地运行，视频不上传</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <button class="theme-btn" id="btnTheme" title="切换浅色 / 深色"></button>
+    </div>
+  </div>
+</header>
+
+<div class="app">
+  <div class="grid">
+    <div>
+      <section class="card">
+        <div class="card-h"><h2><span class="num">1</span>视频来源</h2>
+          <span class="pill" id="vcount">未选择</span>
+        </div>
+        <div class="card-b">
+          <div class="drop" id="drop">
+            把视频拖到这里，或<b>点击选择文件</b>
+            <small>支持海康 IMKH/MPEG-PS、mp4 / avi / mov / mkv / flv / ts 等；也可拖入整个文件夹</small>
+          </div>
+          <div class="flexa mt10">
+            <button class="btn" id="btnFiles">选择视频文件…</button>
+            <button class="btn" id="btnDir">选择文件夹…</button>
+            <button class="btn ghost" id="btnClear">清空</button>
+            <div class="grow"></div>
+            <label class="chk" style="flex:0 0 auto"><input type="checkbox" id="recursive" checked><span>包含子文件夹</span></label>
+          </div>
+          <input type="file" id="fileInput" accept="video/*,.mkv,.flv,.ts,.m4v,.wmv,.ps" multiple hidden>
+          <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2><span class="num">2</span>输出设置</h2></div>
+        <div class="card-b">
+          <label class="f">输出方式</label>
+          <div class="seg" id="outSeg">
+            <button data-out="fs" class="on">直接写入文件夹</button>
+            <button data-out="zip">打包成 ZIP 下载（默认）</button>
+          </div>
+          <div class="mt10" id="fsPane">
+            <div class="flexa">
+              <button class="btn" id="btnPickOut">选择输出文件夹…</button>
+              <span class="dim" id="outPath" style="font-size:12px">未选择</span>
+            </div>
+            <div class="hintline">每个视频会在该目录下新建 <code>&lt;视频名&gt;_frames</code> 子文件夹。</div>
+          </div>
+          <div class="mt10" id="zipPane" style="display:none">
+            <div class="hintline">所有帧在任务结束后打包成 <code>.zip</code> 下载，目录结构与「直接写入」一致。</div>
+          </div>
+          <div class="sep"></div>
+          <div class="row">
+            <div>
+              <label class="f">图片格式</label>
+              <select id="format">
+                <option value="jpg" selected>JPG（体积小，标注首选）</option>
+                <option value="png">PNG（无损，体积大）</option>
+              </select>
+            </div>
+            <div>
+              <label class="f">JPG 质量：<b id="qVal" style="color:var(--accent);font-family:var(--mono)">95</b></label>
+              <input type="range" id="quality" min="1" max="100" value="95" step="1">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2><span class="num">3</span>抽帧设置</h2></div>
+        <div class="card-b">
+          <div class="seg" id="modeSeg">
+            <button data-mode="time" class="on">按时间间隔</button>
+            <button data-mode="frame">按帧间隔</button>
+            <button data-mode="count">均匀抽 N 张</button>
+          </div>
+          <div class="row mt10" id="paneTime">
+            <div><label class="f">每几秒抽 1 帧</label><input type="number" id="interval" value="1" min="0.02" step="0.5"></div>
+          </div>
+          <div class="row mt10" id="paneFrame" style="display:none">
+            <div><label class="f">每几帧抽 1 帧</label><input type="number" id="frameInterval" value="25" min="1" step="1"></div>
+          </div>
+          <div class="row mt10" id="paneCount" style="display:none">
+            <div><label class="f">每个视频均匀抽多少张</label><input type="number" id="count" value="100" min="1" step="10"></div>
+          </div>
+          <div class="hintline" id="modeHint">默认 1 秒 1 帧，可填 0.5 / 2 / 5 等小数。</div>
+          <div class="mt14">
+            <label class="f">只抽指定时间段（留空 = 整段）</label>
+            <input type="text" id="ranges" placeholder="00:10-02:30, 05:00-05:20">
+            <div class="flexa mt10">
+              <button class="btn ghost" id="btnRangeDemo" style="font-size:11.5px;padding:5px 10px">填入示例</button>
+              <span class="dim" style="font-size:11.5px">支持 90 / 1:30 / 1h2m30s，多区间逗号分隔</span>
+            </div>
+          </div>
+          <div class="row mt14">
+            <div style="flex:0 0 55%"><label class="f">单个视频最多抽（0 = 不限）</label><input type="number" id="maxFrames" value="0" min="0" step="100"></div>
+            <div></div>
+          </div>
+          <label class="chk mt10"><input type="checkbox" id="includeFirst" checked><span>始终包含首帧</span></label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2><span class="num">4</span>输出选项</h2></div>
+        <div class="card-b">
+          <label class="chk"><input type="checkbox" id="resizeOn"><span>输出图片尺寸（不勾选 = 严格保持原分辨率）
+            <span class="hint">留空一边则另一边按比例自动，绝不变形。</span></span></label>
+          <div class="mt10 pane-off" id="sizePane">
+            <div class="row">
+              <div><label class="f">宽 px</label><input type="number" id="resizeW" placeholder="1920" min="1" disabled></div>
+              <div><label class="f">高 px</label><input type="number" id="resizeH" placeholder="1080" min="1" disabled></div>
+              <div style="flex:0 0 130px"><label class="f">常用</label>
+                <select id="preset" disabled>
+                  <option value="">自定义</option>
+                  <option value="1920x1080">1920×1080</option>
+                  <option value="1280x720">1280×720</option>
+                  <option value="960x540">960×540</option>
+                  <option value="704x576">704×576</option>
+                  <option value="640x480">640×480</option>
+                  <option value="1024x1024">1024×1024</option>
+                </select>
+              </div>
+            </div>
+            <label class="chk mt10"><input type="checkbox" id="padOn" checked disabled><span>补黑边到目标尺寸
+              <span class="hint">等比缩放到能装进的最大尺寸再居中，输出严格等于所填宽×高。</span></span></label>
+            <label class="chk"><input type="checkbox" id="allowUpscale" disabled><span>允许放大
+              <span class="hint">未开补黑边时生效；补黑边模式会自动放大。</span></span></label>
+            <div class="warnline" id="sizeWarn"></div>
+          </div>
+          <div class="sep"></div>
+          <label class="chk"><input type="checkbox" id="dedupOn"><span>相似帧去重（静止画面不重复出图）
+            <span class="hint">与上一张保留帧差异过小则跳过。</span></span></label>
+          <div class="row mt10 pane-off" id="dedupPane">
+            <div style="flex:0 0 60%"><label class="f">差异阈值（0.005 ~ 0.10）</label>
+              <input type="number" id="dedupThreshold" value="0.02" min="0.001" max="0.3" step="0.005" disabled></div>
+            <div></div>
+          </div>
+          <div class="sep"></div>
+          <label class="chk" id="skipWrap"><input type="checkbox" id="skipExisting" checked><span>跳过已存在的图片（断点续跑）
+            <span class="hint">仅在「直接写入文件夹」模式下有效。</span></span></label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2><span class="num">5</span>解码引擎</h2>
+          <span class="pill" id="ffPill">未加载</span>
+        </div>
+        <div class="card-b">
+          <div class="hintline" style="margin-top:0">海康私有封装（IMKH/MPEG-PS）和 HEVC 浏览器自带的播放器打不开，需要内置的 ffmpeg.wasm 软件解码。</div>
+          <div class="row mt12">
+            <div style="flex:0 0 62%">
+              <label class="f">引擎选择</label>
+              <select id="engineSel">
+                <option value="auto" selected>自动（推荐：标准 MP4 用浏览器，其余用 ffmpeg）</option>
+                <option value="ffmpeg">全部用 ffmpeg.wasm（最稳，稍慢）</option>
+              </select>
+            </div>
+            <div style="flex:0 0 auto;display:flex;align-items:flex-end">
+              <button class="btn" id="btnLoadFF">初始化解码核心</button>
+            </div>
+          </div>
+          <div class="hintline" id="ffInfo">首次加载约需几秒到十几秒，之后常驻内存；抽帧时会自动加载，不必手动点。</div>
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card">
+        <div class="card-h"><h2>视频列表</h2><span class="dim" style="font-size:11.5px" id="listNote">空</span></div>
+        <div class="card-b" style="padding:10px">
+          <div class="vlist" id="vlist"><div class="vempty">还没有视频。左侧添加文件或文件夹。</div></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>运行</h2><span class="pill" id="statePill">就绪</span></div>
+        <div class="card-b">
+          <div class="flexa">
+            <button class="btn primary" id="btnRun">开始抽帧</button>
+            <button class="btn danger" id="btnStop" disabled>停止</button>
+            <div class="grow"></div>
+            <button class="btn ghost" id="btnReport" disabled>CSV 报告</button>
+            <button class="btn ghost" id="btnOpenOut">更改输出目录</button>
+          </div>
+          <div class="mt12">
+            <div class="stat"><span id="statText">等待开始</span><span id="statPct">0%</span></div>
+            <div class="bar"><i id="barFill"></i></div>
+          </div>
+          <div class="preview-wrap">
+            <canvas id="preview" width="480" height="270"></canvas>
+            <div class="ph" id="prevPh">当前帧预览</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>运行日志</h2>
+          <button class="btn ghost" id="btnClearLog" style="font-size:11px;padding:3px 9px">清空</button>
+        </div>
+        <div class="card-b" style="padding:10px">
+          <div class="logbox" id="log"></div>
+          <details class="help">
+            <summary>说明与已知差异</summary>
+            <div class="body">
+              · 双引擎：标准 MP4/WebM 走浏览器解码（快）；海康 IMKH/MPEG-PS、HEVC、TS 等走 ffmpeg.wasm 软件解码。<br>
+              · ffmpeg 引擎首次加载 31MB 核心，之后常驻；23 分钟视频抽 1fps 约需 1~3 分钟（wasm 比原生慢，但比浏览器 seek 稳）。<br>
+              · 文件名沿用原版规则：<code>&lt;视频名&gt;_00001_00-00-00-000.jpg</code>（5 位序号 + 时-分-秒-毫秒）。<br>
+              · ffmpeg 引擎下，相似帧去重按「输出尺寸」计算指纹（原版按原始画面）；开启缩放到更大尺寸时判定几乎一致。<br>
+              · 画面方向由解码器按旋转元数据自动摆正。
+            </div>
+          </details>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="foot">单文件工具 · 双击即用 · 全部解码在本机完成，不上传任何视频</div>
+</div>
+
+<!-- 内嵌解码核心（源码版为空，单文件版由 build.py 填充；两处同时为空/有值时自动选择加载方式） -->
+<script type="text/plain" id="ffCoreSrc"></script>
+<script type="text/plain" id="ffWasmGz"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const fmtSec = s => {
+  if (!isFinite(s)) return "--:--";
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = Math.floor(s % 60);
+  return h > 0 ? `${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}` : `${m}:${String(sec).padStart(2,"0")}`;
+};
+const isFileProto = location.protocol === "file:";
+
+const state = {
+  videos: [], running: false, stopFlag: false,
+  outMode: "fs", outDir: null, records: [], mode: "time"
+};
+// file:// 页面（origin 为 null）调 showDirectoryPicker 必定抛错，直接按不支持处理
+const hasFS = typeof window.showDirectoryPicker === "function" && !isFileProto;
+
+/* ================= 日志 ================= */
+const logBox = $("#log");
+function log(msg, level = "info") {
+  const cls = { ok:"ok", warn:"wn", err:"er", info:"in", in:"in" }[level] || "in";
+  const pre = { info:"[信息] ", ok:"[完成] ", warn:"[警告] ", err:"[错误] ", in:"" }[level] ?? "";
+  const d = document.createElement("div");
+  const t = new Date();
+  d.innerHTML = `<span class="t">${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}:${String(t.getSeconds()).padStart(2,"0")}</span> <span class="${cls}"></span>`;
+  d.lastChild.textContent = pre + msg;
+  logBox.appendChild(d);
+  logBox.scrollTop = logBox.scrollHeight;
+  while (logBox.childElementCount > 400) logBox.firstElementChild.remove();
+}
+$("#btnClearLog").onclick = () => { logBox.innerHTML = ""; };
+
+/* ================= 时间解析（移植自原版） ================= */
+function parseTimecode(input) {
+  const s = String(input).trim();
+  if (!s) throw new Error("时间不能为空");
+  if (s.startsWith("-")) throw new Error("时间不能为负：" + s);
+  if (s.includes(":")) {
+    const parts = s.split(":").map(x => x.trim());
+    if (parts.length > 3 || parts.some(p => p === "" || !isFinite(Number(p))))
+      throw new Error("时间格式不正确：" + s);
+    let sec = 0;
+    for (const p of parts) sec = sec * 60 + Number(p);
+    return sec;
+  }
+  const m = s.match(/^(?:(\d+(?:\.\d+)?)\s*h)?\s*(?:(\d+(?:\.\d+)?)\s*m)?\s*(?:(\d+(?:\.\d+)?)\s*s)?$/i);
+  if (!m || (!m[1] && !m[2] && !m[3])) {
+    const n = Number(s);
+    if (!isFinite(n)) throw new Error("时间格式不正确：" + s);
+    return n;
+  }
+  return (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0));
+}
+function parseTimeRanges(text) {
+  const t = String(text || "").trim();
+  if (!t) return [];
+  const out = [];
+  for (const chunk of t.split(/[,，;；\n]+/).map(x => x.trim()).filter(Boolean)) {
+    const parts = chunk.split(/\s*(?:-{1,2}|~|—|–|至|到)\s*/);
+    if (parts.length === 1) out.push([0, parseTimecode(parts[0])]);
+    else if (parts.length === 2) {
+      const a = parseTimecode(parts[0]), b = parseTimecode(parts[1]);
+      if (b <= a) throw new Error(`时间段结束必须大于开始：${chunk}`);
+      out.push([a, b]);
+    } else throw new Error("时间段格式不正确：" + chunk);
+  }
+  return out;
+}
+
+/* ================= 容器嗅探 ================= */
+const VIDEO_EXT = /\.(mp4|avi|mov|mkv|flv|wmv|webm|m4v|mpg|mpeg|ts|mts|3gp|rmvb|ps|h264|h265)$/i;
+function isVideoLike(name) { return VIDEO_EXT.test(name); }
+function stemOf(name) {
+  const i = name.lastIndexOf(".");
+  const s = i > 0 ? name.slice(0, i) : name;
+  return s.replace(/[\\/:*?"<>|]/g, "_").trim() || "video";
+}
+
+async function sniff(file) {
+  let h;
+  try { h = new Uint8Array(await file.slice(0, 64).arrayBuffer()); } catch (e) { h = new Uint8Array(0); }
+  const ascii = (a, b) => String.fromCharCode(...h.slice(a, b));
+  const eq = (off, str) => ascii(off, off + str.length) === str;
+  if (eq(0, "IMKH")) return { tag: "海康 IMKH", engine: "ffmpeg", hint: "海康私有封装 + MPEG-PS + HEVC" };
+  if (eq(0, "\x00\x00\x01\xba")) return { tag: "MPEG-PS", engine: "ffmpeg", hint: "MPEG-PS 流" };
+  if (eq(4, "ftyp")) return { tag: "MP4", engine: "auto", hint: "标准 MP4" };
+  if (eq(0, "RIFF")) return { tag: "AVI", engine: "ffmpeg", hint: "AVI 容器" };
+  if (h[0] === 0x1A && h[1] === 0x45 && h[2] === 0xDF && h[3] === 0xA3) return { tag: "MKV", engine: "ffmpeg", hint: "Matroska 容器" };
+  if (eq(0, "FLV")) return { tag: "FLV", engine: "ffmpeg", hint: "FLV 容器" };
+  if (h[0] === 0x47) return { tag: "MPEG-TS", engine: "ffmpeg", hint: "TS 流" };
+  return { tag: "未知", engine: "auto", hint: "未知容器，先试浏览器再退回 ffmpeg" };
+}
+
+/* ================= 视频列表 ================= */
+const inputFile = $("#fileInput"), inputDir = $("#dirInput");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+function sameFile(a, b) { return a.name === b.name && a.size === b.size && a.lastModified === b.lastModified; }
+
+async function addFiles(files) {
+  let added = 0, dup = 0;
+  for (const f of files) {
+    if (!isVideoLike(f.name)) continue;
+    if (state.videos.some(v => sameFile(v.file, f))) { dup++; continue; }
+    const s = await sniff(f);
+    state.videos.push({
+      file: f, name: f.name, stem: stemOf(f.name), size: f.size,
+      container: s, duration: 0, width: 0, height: 0, fps: 0,
+      status: "待处理", probed: false
+    });
+    added++;
+  }
+  renderList();
+  if (added) { log(`已添加 ${added} 个视频${dup ? `，忽略重复 ${dup} 个` : ""}`, "ok"); probeAll(); }
+  else if (!dup) log("没有发现新的视频文件。", "warn");
+}
+
+async function probeAll() {
+  for (const v of state.videos) {
+    if (v.probed) continue;
+    if (v.container.engine === "ffmpeg") continue;          // 需要 ffmpeg，等加载后再读
+    const info = await probeWithVideo(v.file);
+    if (info.error) { v.probed = true; v.probeError = info.error; }
+    else { v.duration = info.duration; v.width = info.videoWidth; v.height = info.videoHeight; v.probed = true; }
+    renderList();
+  }
+}
+
+function probeWithVideo(file) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    let done = false;
+    const finish = o => {
+      if (done) return; done = true;
+      v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); resolve(o);
+    };
+    v.preload = "metadata"; v.muted = true; v.src = url;
+    v.onloadedmetadata = () => finish({ duration: v.duration || 0, videoWidth: v.videoWidth, videoHeight: v.videoHeight });
+    v.onerror = () => finish({ error: "浏览器无法解码" });
+    setTimeout(() => finish({ error: "读取超时" }), 12000);
+  });
+}
+
+function renderList() {
+  const box = $("#vlist");
+  const n = state.videos.length;
+  $("#vcount").textContent = n ? `${n} 个视频` : "未选择";
+  $("#listNote").textContent = n ? `共 ${n} 个` : "空";
+  if (!n) { box.innerHTML = '<div class="vempty">还没有视频。左侧添加文件或文件夹。</div>'; return; }
+  box.innerHTML = state.videos.map((v, i) => {
+    const meta = v.duration ? `${fmtSec(v.duration)} · ${v.width}×${v.height}` : (v.size ? (v.size / 1048576).toFixed(0) + "MB" : "");
+    const enginePill = v.container.engine === "ffmpeg"
+      ? `<span class="pill ff" title="${esc(v.container.hint)}">${esc(v.container.tag)}·ffmpeg</span>`
+      : `<span class="pill" title="${esc(v.container.hint)}">${esc(v.container.tag)}</span>`;
+    const st = v.status === "成功" ? '<span class="pill ok">完成</span>'
+             : v.status === "失败" ? '<span class="pill err">失败</span>'
+             : v.status === "进行中" ? '<span class="pill">进行中</span>' : "";
+    return `<div class="vrow${v.status === "进行中" ? " act" : ""}">
+      <span class="idx">${i + 1}</span>
+      <span class="nm" title="${esc(v.name)}">${esc(v.name)}</span>
+      ${enginePill}<span class="meta">${meta}</span>${st}
+      <button class="rm" data-rm="${i}" title="移除">×</button>
+    </div>`;
+  }).join("");
+  box.querySelectorAll("[data-rm]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    if (state.running) return log("任务运行中，无法移除视频", "warn");
+    state.videos.splice(+b.dataset.rm, 1); renderList();
+  });
+  updateSizeWarn();
+}
+
+$("#btnFiles").onclick = () => inputFile.click();
+$("#btnDir").onclick = () => inputDir.click();
+inputFile.onchange = () => { addFiles(Array.from(inputFile.files)); inputFile.value = ""; };
+inputDir.onchange = () => { addFiles(Array.from(inputDir.files)); inputDir.value = ""; };
+$("#btnClear").onclick = () => {
+  if (state.running) return log("任务运行中，无法清空", "warn");
+  state.videos = []; renderList(); log("已清空视频列表", "info");
+};
+
+const drop = $("#drop");
+drop.onclick = () => inputFile.click();
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => {
+  e.preventDefault();
+  if (ev === "dragleave" && drop.contains(e.relatedTarget)) return;
+  drop.classList.remove("over");
+}));
+drop.addEventListener("drop", async e => {
+  e.preventDefault();
+  const items = e.dataTransfer.items, files = [];
+  const walk = async entry => {
+    if (entry.isFile) files.push(await new Promise((res, rej) => entry.file(res, rej)));
+    else if (entry.isDirectory) {
+      if (!$("#recursive").checked && entry.__depth > 0) return;
+      const reader = entry.createReader();
+      let batch;
+      do {
+        batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        for (const en of batch) { en.__depth = (entry.__depth || 0) + 1; await walk(en); }
+      } while (batch.length);
+    }
+  };
+  if (items && items.length && items[0].webkitGetAsEntry) {
+    for (const en of Array.from(items).map(i => i.webkitGetAsEntry()).filter(Boolean)) await walk(en);
+    if (files.length) return addFiles(files);
+  }
+  addFiles(Array.from(e.dataTransfer.files));
+});
+
+/* ================= 输出设置 ================= */
+function setOutMode(m) {
+  if (m === "fs" && !hasFS) m = "zip";
+  state.outMode = m;
+  $$("#outSeg button").forEach(b => b.classList.toggle("on", b.dataset.out === m));
+  const fsBtn = $("#outSeg button[data-out='fs']");
+  if (fsBtn) {
+    fsBtn.style.opacity = hasFS ? "1" : ".45";
+    fsBtn.style.cursor = hasFS ? "" : "not-allowed";
+    fsBtn.title = hasFS ? "" : "当前打开方式（双击 html）下浏览器禁止网页写入文件夹";
+  }
+  $("#fsPane").style.display = m === "fs" ? "" : "none";
+  $("#zipPane").style.display = m === "zip" ? "" : "none";
+  $("#skipWrap").style.opacity = m === "fs" ? "1" : ".45";
+  $("#skipExisting").disabled = m !== "fs";
+  $("#btnOpenOut").style.display = m === "fs" ? "" : "none";
+}
+$$("#outSeg button").forEach(b => b.onclick = () => setOutMode(b.dataset.out));
+
+$("#btnPickOut").onclick = async () => {
+  try {
+    const h = await window.showDirectoryPicker({ mode: "readwrite", id: "vfe-out" });
+    state.outDir = h;
+    $("#outPath").textContent = "已选择：" + h.name;
+    log("输出目录已设置：" + h.name, "ok");
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    log("选择输出目录失败：" + (e.message || e) + "（可改用 ZIP 打包）", "err");
+  }
+};
+$("#btnOpenOut").onclick = () => $("#btnPickOut").click();
+$("#quality").oninput = () => { $("#qVal").textContent = $("#quality").value; };
+$("#format").onchange = () => { $("#qVal").parentElement.style.opacity = $("#format").value === "jpg" ? "1" : ".45"; };
+
+/* ================= 模式 ================= */
+const modeHint = {
+  time: "默认 1 秒 1 帧，可填 0.5 / 2 / 5 等小数。",
+  frame: "按「每 N 帧」采样，帧率取自视频元数据（ffmpeg 引擎下自动探测）。",
+  count: "在整段（或所选时间段）内均匀取 N 张，首尾都覆盖。"
+};
+$$("#modeSeg button").forEach(b => b.onclick = () => {
+  $$("#modeSeg button").forEach(x => x.classList.toggle("on", x === b));
+  const m = b.dataset.mode; state.mode = m;
+  $("#paneTime").style.display = m === "time" ? "" : "none";
+  $("#paneFrame").style.display = m === "frame" ? "" : "none";
+  $("#paneCount").style.display = m === "count" ? "" : "none";
+  $("#modeHint").textContent = modeHint[m];
+});
+$("#btnRangeDemo").onclick = () => { $("#ranges").value = "00:10-02:30, 05:00-05:20"; };
+
+/* ================= 尺寸 / 去重 ================= */
+function updateSizeWarn() {
+  const el = $("#sizeWarn");
+  if (!$("#resizeOn").checked) { el.classList.remove("show"); return; }
+  const w = Number($("#resizeW").value) || 0, h = Number($("#resizeH").value) || 0;
+  if (!w && !h) { el.textContent = "宽和高至少填一边。"; el.classList.add("show"); return; }
+  const v = state.videos.find(x => x.width);
+  if (!v) { el.classList.remove("show"); return; }
+  const out = computeOutputSize(v.width, v.height, cfgSizes());
+  el.textContent = `预估（以 ${v.width}×${v.height} 为例）→ ${out.w}×${out.h}` + (out.note ? " · " + out.note : "");
+  el.classList.add("show");
+}
+function cfgSizes() {
+  return {
+    resizeOn: true,
+    resizeW: Number($("#resizeW").value) || 0,
+    resizeH: Number($("#resizeH").value) || 0,
+    pad: $("#padOn").checked,
+    allowUpscale: $("#allowUpscale").checked
+  };
+}
+function syncSizePane() {
+  const on = $("#resizeOn").checked;
+  $("#sizePane").classList.toggle("pane-off", !on);
+  ["#resizeW","#resizeH","#preset","#padOn","#allowUpscale"].forEach(s => $(s).disabled = !on);
+  updateSizeWarn();
+}
+$("#resizeOn").onchange = syncSizePane;
+$("#padOn").onchange = syncSizePane;
+$("#allowUpscale").onchange = syncSizePane;
+$("#preset").onchange = () => {
+  const v = $("#preset").value; if (!v) return;
+  const [w, h] = v.split("x");
+  $("#resizeW").value = w; $("#resizeH").value = h; updateSizeWarn();
+};
+["#resizeW","#resizeH"].forEach(s => $(s).oninput = () => { $("#preset").value = ""; updateSizeWarn(); });
+$("#dedupOn").onchange = () => {
+  const on = $("#dedupOn").checked;
+  $("#dedupPane").classList.toggle("pane-off", !on);
+  $("#dedupThreshold").disabled = !on;
+};
+
+if (!hasFS) setOutMode("zip");
+else setOutMode("fs");
+syncSizePane();
+
+/* ================= ffmpeg.wasm 引擎（自包含，file:// 也能跑） =================
+   不依赖 @ffmpeg/ffmpeg 的 FFmpeg 类：它创建 worker 时写死 {type:"module"}，
+   而 module worker 里 importScripts 不可用（file:// 下尤其致命）。这里自己拼一个
+   classic worker，把 core 源码内联、wasm 字节用 postMessage 传进去。            */
+
+const FF_SHIM_SRC = String.raw`
+var core = null;
+function reply(id, type, data, transfer) { self.postMessage({ id: id, type: type, data: data }, transfer || []); }
+self.onmessage = async function (ev) {
+  var m = ev.data, t = m.type, d = m.data, id = m.id;
+  try {
+    if (t === "WASMBIN") { self.__wasm = new Uint8Array(d.bytes); return; }
+    if (t !== "LOAD" && !core) throw new Error("ffmpeg core not loaded");
+    switch (t) {
+      case "LOAD":
+        if (!core) {
+          var meta = btoa(JSON.stringify({ wasmURL: "ffmpeg-core.wasm", workerURL: "ffmpeg-core.worker.js" }));
+          core = await self.createFFmpegCore({
+            wasmBinary: self.__wasm,
+            mainScriptUrlOrBlob: "inline-core.js#" + meta
+          });
+          if (core.setLogger) core.setLogger(function (msg) { self.postMessage({ type: "LOG", data: msg }); });
+          if (core.setProgress) core.setProgress(function (p) { self.postMessage({ type: "PROGRESS", data: p }); });
+          self.__wasm = null;
+        }
+        reply(id, t, true); return;
+      case "EXEC": {
+        core.setTimeout(d.timeout || -1);
+        core.exec.apply(core, d.args);
+        var r = core.ret; core.reset(); reply(id, t, r); return;
+      }
+      case "FFPROBE": {
+        core.setTimeout(d.timeout || -1);
+        core.ffprobe.apply(core, d.args);
+        var r2 = core.ret; core.reset(); reply(id, t, r2); return;
+      }
+      case "WRITE_FILE": core.FS.writeFile(d.path, d.data); reply(id, t, true); return;
+      case "READ_FILE": {
+        var f = core.FS.readFile(d.path, d.encoding ? { encoding: d.encoding } : undefined);
+        reply(id, t, f, f instanceof Uint8Array ? [f.buffer] : []); return;
+      }
+      case "DELETE_FILE": core.FS.unlink(d.path); reply(id, t, true); return;
+      case "RENAME": core.FS.rename(d.oldPath, d.newPath); reply(id, t, true); return;
+      case "CREATE_DIR": core.FS.mkdir(d.path); reply(id, t, true); return;
+      case "LIST_DIR": {
+        var names = core.FS.readdir(d.path), out = [];
+        for (var i = 0; i < names.length; i++) {
+          var st = core.FS.stat(d.path + "/" + names[i]);
+          out.push({ name: names[i], isDir: core.FS.isDir(st.mode) });
+        }
+        reply(id, t, out); return;
+      }
+      case "DELETE_DIR": core.FS.rmdir(d.path); reply(id, t, true); return;
+      case "MOUNT": {
+        var fo = core.FS.filesystems[d.fsType];
+        if (!fo) throw new Error("unsupported filesystem: " + d.fsType);
+        core.FS.mount(fo, d.options, d.mountPoint); reply(id, t, true); return;
+      }
+      case "UNMOUNT": core.FS.unmount(d.mountPoint); reply(id, t, true); return;
+      default: throw new Error("unknown message type: " + t);
+    }
+  } catch (e) {
+    self.postMessage({ id: id, type: "ERROR", data: String((e && e.message) || e) });
+  }
+};
+`;
+
+class FFEngine {
+  constructor(worker) {
+    this._w = worker;
+    this._id = 1;
+    this._pend = new Map();
+    this._h = { log: [], progress: [] };
+    this._dead = false;
+    worker.onmessage = e => this._onMsg(e.data);
+    worker.onerror = e => this._failAll(new Error("解码线程异常：" + ((e && e.message) || "unknown")));
+  }
+  _onMsg(m) {
+    if (!m) return;
+    if (m.type === "LOG") {
+      const d = m.data;
+      if (d && typeof d === "object") this._emit("log", d);
+      else this._emit("log", { type: "stdout", message: String(d) });
+      return;
+    }
+    if (m.type === "PROGRESS") {
+      this._emit("progress", typeof m.data === "number" ? { progress: m.data } : m.data);
+      return;
+    }
+    const p = this._pend.get(m.id);
+    if (!p) return;
+    this._pend.delete(m.id);
+    if (m.type === "ERROR") p.rej(new Error(String(m.data)));
+    else p.res(m.data);
+  }
+  _emit(ev, payload) {
+    (this._h[ev] || []).slice().forEach(f => { try { f(payload); } catch (e) {} });
+  }
+  _failAll(err) {
+    this._dead = true;
+    for (const [, p] of this._pend) p.rej(err);
+    this._pend.clear();
+  }
+  _rpc(type, data, transfer) {
+    if (this._dead) return Promise.reject(new Error("解码线程已退出，请刷新页面重试"));
+    return new Promise((res, rej) => {
+      const id = this._id++;
+      this._pend.set(id, { res, rej });
+      this._w.postMessage({ id, type, data }, transfer || []);
+    });
+  }
+  on(ev, fn) { (this._h[ev] = this._h[ev] || []).push(fn); }
+  off(ev, fn) { const a = this._h[ev] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); }
+  async load(bytes) {
+    const buf = bytes instanceof ArrayBuffer
+      ? bytes
+      : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    this._w.postMessage({ type: "WASMBIN", data: { bytes: buf } }, [buf]);
+    await this._rpc("LOAD", {});
+    return this;
+  }
+  exec(args) { return this._rpc("EXEC", { args: Array.from(args), timeout: -1 }); }
+  writeFile(path, data) { return this._rpc("WRITE_FILE", { path, data }); }
+  readFile(path) { return this._rpc("READ_FILE", { path }); }
+  deleteFile(path) { return this._rpc("DELETE_FILE", { path }); }
+  rename(o, n) { return this._rpc("RENAME", { oldPath: o, newPath: n }); }
+  createDir(path) { return this._rpc("CREATE_DIR", { path }); }
+  listDir(path) { return this._rpc("LIST_DIR", { path }); }
+  deleteDir(path) { return this._rpc("DELETE_DIR", { path }); }
+  mount(fsType, options, mountPoint) { return this._rpc("MOUNT", { fsType, options, mountPoint }); }
+  unmount(mountPoint) { return this._rpc("UNMOUNT", { mountPoint }); }
+  terminate() { this._dead = true; try { this._w.terminate(); } catch (e) {} }
+}
+
+const FFCore = {
+  inst: null, loading: null,
+  get loaded() { return !!this.inst; },
+  async ensure(onPct) {
+    if (this.inst) return this.inst;
+    if (this.loading) return this.loading;
+    const p = pct => { if (onPct) onPct(pct); };
+    this.loading = (async () => {
+      p(0.02);
+      const coreSrc = await readCoreSrc();
+      const wasmBytes = await readWasmBytes(x => p(0.08 + x * 0.72));
+      p(0.82);
+      const src = coreSrc + "\n;self.createFFmpegCore = createFFmpegCore;\n" + FF_SHIM_SRC;
+      const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+      let worker;
+      try { worker = new Worker(url); }
+      catch (e) { throw new Error("无法创建解码线程：" + (e.message || e)); }
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      const eng = new FFEngine(worker);
+      await eng.load(wasmBytes);
+      p(1);
+      this.inst = eng;
+      $("#ffPill").textContent = "已加载";
+      $("#ffPill").className = "pill ok";
+      return eng;
+    })();
+    try { return await this.loading; }
+    catch (e) { this.loading = null; throw e; }
+  }
+};
+
+/* 引擎资源位置：留空表示同目录 ./ffmpeg/，链接版打包时替换为远程前缀 */
+const FF_BASE = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/";
+const FF_LOCAL = "./ffmpeg/";
+function ffURL(name) {
+  return (FF_BASE || FF_LOCAL) + name;
+}
+async function ffFetch(name) {
+  const url = ffURL(name);
+  let res;
+  try { res = await fetch(url); }
+  catch (e) { throw new Error("下载解码核心失败，请检查网络连接：" + url); }
+  if (!res.ok) throw new Error("读取解码核心失败（HTTP " + res.status + "）：" + url);
+  return res;
+}
+
+/* 内嵌版直接取页面里的文本，链接版走 ffURL */
+async function readCoreSrc() {
+  const el = $("#ffCoreSrc");
+  const inline = el ? el.textContent : "";
+  if (inline.indexOf("__FF_CORE__") < 0 && inline.length > 20000) return inline;
+  return await (await ffFetch("ffmpeg-core.js")).text();
+}
+
+async function readWasmBytes(onPct) {
+  const el = $("#ffWasmGz");
+  const b64 = el ? el.textContent.replace(/[^A-Za-z0-9+/=]/g, "") : "";
+  if (b64.length > 100000) {
+    onPct(0);
+    const gz = b64ToBytes(b64);
+    onPct(0.55);
+    const buf = await gunzipBytes(gz);
+    onPct(1);
+    return buf;
+  }
+  const res = await ffFetch("ffmpeg-core.wasm");
+  const total = Number(res.headers.get("content-length")) || 0;
+  const enc = (res.headers.get("content-encoding") || "").toLowerCase();
+  /* 远程源常带压缩，content-length 是压缩后的长度，改用收敛曲线估算进度 */
+  const packed = !!enc && enc !== "identity";
+  if (!res.body || !total) return await res.arrayBuffer();
+  const reader = res.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    onPct(packed ? 1 - Math.exp(-got / total) : Math.min(1, got / total));
+  }
+  onPct(1);
+  return new Blob(chunks).arrayBuffer();
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const n = bin.length;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function gunzipBytes(bytes) {
+  if (typeof DecompressionStream === "undefined") throw new Error("当前浏览器不支持 gzip 解压");
+  const ds = new DecompressionStream("gzip");
+  const wr = ds.writable.getWriter();
+  wr.write(bytes);
+  wr.close();
+  return await new Response(ds.readable).arrayBuffer();
+}
+
+$("#btnLoadFF").onclick = async () => {
+  const btn = $("#btnLoadFF");
+  btn.disabled = true;
+  $("#ffPill").textContent = "加载中…"; $("#ffPill").className = "pill warn";
+  try {
+    await FFCore.ensure(p => {
+      $("#ffPill").textContent = `初始化 ${Math.round(p * 100)}%`;
+      $("#ffInfo").textContent = `正在准备解码核心（${Math.round(p * 100)}%）…`;
+    });
+    log("ffmpeg.wasm 解码核心已就绪", "ok");
+    $("#ffInfo").textContent = "解码核心已就绪，海康 IMKH / HEVC 文件可直接抽帧。";
+    await probeAllWithFF();
+  } catch (e) {
+    $("#ffPill").textContent = "加载失败"; $("#ffPill").className = "pill err";
+    log("初始化解码核心失败：" + (e.message || e), "err");
+  } finally { btn.disabled = false; }
+};
+
+async function probeAllWithFF() {
+  const ff = FFCore.inst; if (!ff) return;
+  for (const v of state.videos) {
+    if (v.probed) continue;
+    try {
+      const meta = await ffprobeFile(ff, v);
+      Object.assign(v, meta, { probed: true });
+    } catch (e) { v.probed = true; }
+    renderList();
+  }
+}
+
+function mountName(file) {
+  const m = file.name.match(/\.[A-Za-z0-9]{1,5}$/);
+  return "in" + (m ? m[0].toLowerCase() : ".mp4");
+}
+
+async function withMountedFile(ff, item, fn) {
+  const mount = "/src";
+  await ff.createDir(mount).catch(() => {});
+  const name = mountName(item.file);
+  await ff.mount("WORKERFS", { blobs: [{ data: item.file, name }] }, mount);
+  try { return await fn(`${mount}/${name}`); }
+  finally { try { await ff.unmount(mount); } catch (e) {} }
+}
+
+async function ffprobeFile(ff, item) {
+  return withMountedFile(ff, item, input => ffprobe(ff, input));
+}
+
+async function ffprobe(ff, input) {
+  const lines = [];
+  const h = ({ message }) => lines.push(message);
+  ff.on("log", h);
+  try { await ff.exec(["-hide_banner", "-i", input]); } catch (e) {}
+  ff.off("log", h);
+  const txt = lines.join("\n");
+  const d = /Duration:\s*(\d+):(\d\d):(\d\d\.?\d*)/.exec(txt);
+  const duration = d ? (+d[1]) * 3600 + (+d[2]) * 60 + parseFloat(d[3]) : 0;
+  const vline = /Stream #.*Video:\s*([^\n]+)/.exec(txt);
+  let width = 0, height = 0, fps = 0, codec = "";
+  if (vline) {
+    const s = vline[1];
+    codec = (s.match(/^\s*([a-z0-9_]+)/i) || [])[1] || "";
+    const m = /(\d{2,5})x(\d{2,5})/.exec(s);
+    if (m) { width = +m[1]; height = +m[2]; }
+    const f = /([\d.]+)\s*fps/.exec(s);
+    if (f) fps = parseFloat(f[1]);
+  }
+  return { duration, width, height, fps, codec };
+}
+
+/* ================= 目标点 & 尺寸 ================= */
+function buildTargets(duration, fps, cfg) {
+  let ranges = cfg.ranges.length ? cfg.ranges.map(([a, b]) => [Math.max(0, a), Math.min(b, duration)]) : [[0, duration]];
+  ranges = ranges.filter(([a, b]) => b - a > 0.001);
+  if (!ranges.length) ranges = [[0, duration]];
+  const out = [];
+  if (cfg.mode === "time") {
+    for (const [a, b] of ranges) for (let k = 0; ; k++) {
+      const t = a + k * cfg.interval;
+      if (t > b - 0.0005) break;
+      out.push(t); if (out.length > 200000) break;
+    }
+  } else if (cfg.mode === "frame") {
+    const step = cfg.frameInterval / Math.max(1, fps);
+    for (const [a, b] of ranges) for (let k = 0; ; k++) {
+      const t = a + k * step;
+      if (t > b - 0.0005) break;
+      out.push(t); if (out.length > 200000) break;
+    }
+  } else {
+    const total = ranges.reduce((s, [a, b]) => s + (b - a), 0) || 1;
+    const N = Math.max(1, cfg.count);
+    const alloc = ranges.map(([a, b]) => Math.round(N * (b - a) / total));
+    let diff = N - alloc.reduce((x, y) => x + y, 0);
+    for (let i = 0; diff !== 0 && i < alloc.length; i++) {
+      if (diff > 0) { alloc[i]++; diff--; } else if (alloc[i] > 0) { alloc[i]--; diff++; }
+    }
+    ranges.forEach(([a, b], i) => {
+      const n = alloc[i]; if (!n) return;
+      const len = b - a;
+      for (let j = 0; j < n; j++) {
+        const t = cfg.includeFirst
+          ? (n === 1 ? a + len / 2 : a + j * len / (n - 1))
+          : a + (j + 0.5) * len / n;
+        out.push(Math.min(t, b - 0.001));
+      }
+    });
+  }
+  let list = out;
+  if (cfg.includeFirst && !cfg.ranges.length && list.length && list[0] > 0.002) list = [0, ...list];
+  const ded = [];
+  for (const t of list) if (!ded.length || Math.abs(t - ded[ded.length - 1]) > 0.0008) ded.push(t);
+  return cfg.maxFrames > 0 ? ded.slice(0, cfg.maxFrames) : ded;
+}
+
+function computeOutputSize(W, H, cfg) {
+  const w = cfg.resizeW | 0, h = cfg.resizeH | 0;
+  if (!cfg.resizeOn || (!w && !h)) return { w: W, h: H, note: "" };
+  const up = x => ({ w: Math.max(1, Math.round(W * x)), h: Math.max(1, Math.round(H * x)) });
+  const NOTE = "目标尺寸大于原视频，已按原尺寸输出";
+  if (w && h) {
+    if (cfg.pad) return { w, h, note: "" };
+    const s = Math.min(w / W, h / H);
+    if (!cfg.allowUpscale && s > 1) return { ...up(1), note: NOTE };
+    return { ...up(s), note: "" };
+  }
+  const s = w ? w / W : h / H;
+  if (!cfg.allowUpscale && s > 1) return { ...up(1), note: NOTE };
+  return { ...up(s), note: "" };
+}
+
+/* ================= 文件名（原版规则） ================= */
+function frameName(stem, seq, t, ext) {
+  const p2 = n => String(n).padStart(2, "0");
+  const sec = Math.floor(Math.max(0, t));
+  const ms = Math.round((Math.max(0, t) - sec) * 1000);
+  const tc = `${p2(Math.floor(sec / 3600))}-${p2(Math.floor(sec % 3600 / 60))}-${p2(sec % 60)}-${String(ms).padStart(3, "0")}`;
+  return `${stem}_${String(seq).padStart(5, "0")}_${tc}.${ext}`;
+}
+
+/* ================= 相似帧去重 ================= */
+const SIG = 64;
+const sigCanvas = Object.assign(document.createElement("canvas"), { width: SIG, height: SIG });
+const sigCtx = sigCanvas.getContext("2d", { willReadFrequently: true });
+function signatureFromSource(src) {
+  sigCtx.drawImage(src, 0, 0, SIG, SIG);
+  const d = sigCtx.getImageData(0, 0, SIG, SIG).data;
+  const g = new Float32Array(SIG * SIG);
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) g[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  return g;
+}
+function isSimilar(a, b, threshold) {
+  const diffs = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) diffs[i] = Math.abs(a[i] - b[i]);
+  diffs.sort();
+  const q = diffs[Math.min(diffs.length - 1, Math.floor(diffs.length * 0.99))];
+  return q / 255 <= threshold;
+}
+
+/* ================= ZIP ================= */
+/** 本地时区的 yyyyMMddHHmmss（不要用 toISOString，那是 UTC，会差 8 小时） */
+function localStamp(d = new Date()) {
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(u8) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+class ZipBuilder {
+  constructor() { this.parts = []; this.files = []; this.offset = 0; }
+  async add(name, blob) {
+    const data = new Uint8Array(await blob.arrayBuffer());
+    const nameBytes = new TextEncoder().encode(name);
+    const crc = crc32(data);
+    const now = new Date();
+    const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, 0, true); dv.setUint16(10, time, true); dv.setUint16(12, date, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, nameBytes.length, true); dv.setUint16(28, 0, true);
+    lh.set(nameBytes, 30);
+    this.parts.push(lh, data);
+    this.files.push({ nameBytes, crc, size: data.length, offset: this.offset, time, date });
+    this.offset += lh.length + data.length;
+  }
+  build() {
+    const cd = []; let cdSize = 0;
+    for (const f of this.files) {
+      const e = new Uint8Array(46 + f.nameBytes.length);
+      const dv = new DataView(e.buffer);
+      dv.setUint32(0, 0x02014b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 20, true);
+      dv.setUint16(8, 0x0800, true); dv.setUint16(10, 0, true);
+      dv.setUint16(12, f.time, true); dv.setUint16(14, f.date, true);
+      dv.setUint32(16, f.crc, true); dv.setUint32(20, f.size, true); dv.setUint32(24, f.size, true);
+      dv.setUint16(28, f.nameBytes.length, true); dv.setUint16(30, 0, true); dv.setUint16(32, 0, true);
+      dv.setUint16(34, 0, true); dv.setUint16(36, 0, true); dv.setUint32(38, 0, true);
+      dv.setUint32(42, f.offset, true);
+      e.set(f.nameBytes, 46);
+      cd.push(e); cdSize += e.length;
+    }
+    const eocd = new Uint8Array(22);
+    const dv = new DataView(eocd.buffer);
+    dv.setUint32(0, 0x06054b50, true);
+    dv.setUint16(8, this.files.length, true); dv.setUint16(10, this.files.length, true);
+    dv.setUint32(12, cdSize, true); dv.setUint32(16, this.offset, true);
+    return new Blob([...this.parts, ...cd, eocd], { type: "application/zip" });
+  }
+}
+function downloadBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+}
+
+/* ================= 配置 ================= */
+function buildCfg() {
+  const cfg = {
+    mode: state.mode,
+    interval: Number($("#interval").value),
+    frameInterval: Number($("#frameInterval").value),
+    count: Number($("#count").value),
+    maxFrames: Number($("#maxFrames").value) || 0,
+    includeFirst: $("#includeFirst").checked,
+    format: $("#format").value,
+    quality: clamp(Number($("#quality").value) || 95, 1, 100) / 100,
+    resizeOn: $("#resizeOn").checked,
+    resizeW: Number($("#resizeW").value) || 0,
+    resizeH: Number($("#resizeH").value) || 0,
+    pad: $("#padOn").checked,
+    allowUpscale: $("#allowUpscale").checked,
+    dedup: $("#dedupOn").checked,
+    threshold: Number($("#dedupThreshold").value) || 0.02,
+    skipExisting: $("#skipExisting").checked && state.outMode === "fs",
+    engine: $("#engineSel").value,
+    ranges: []
+  };
+  if (cfg.mode === "time" && !(cfg.interval > 0)) throw new Error("「每几秒抽 1 帧」必须大于 0");
+  if (cfg.mode === "frame" && !(cfg.frameInterval >= 1)) throw new Error("「每几帧抽 1 帧」必须 ≥ 1");
+  if (cfg.mode === "count" && !(cfg.count >= 1)) throw new Error("「均匀抽 N 张」必须 ≥ 1");
+  if (cfg.resizeOn && !cfg.resizeW && !cfg.resizeH)
+    throw new Error("已勾选「输出图片尺寸」，但宽和高都为空。请至少填一边，或取消勾选。");
+  cfg.ranges = parseTimeRanges($("#ranges").value);
+  return cfg;
+}
+
+/* ================= 进度 ================= */
+function setProgress(pct, text) {
+  $("#barFill").style.width = clamp(pct, 0, 100).toFixed(2) + "%";
+  $("#statPct").textContent = Math.round(clamp(pct, 0, 100)) + "%";
+  if (text != null) $("#statText").textContent = text;
+}
+function setState(txt, cls) { const p = $("#statePill"); p.textContent = txt; p.className = "pill" + (cls ? " " + cls : ""); }
+
+/* ================= 引擎一：浏览器 <video> ================= */
+const videoCanvas = document.createElement("canvas");
+async function openVideo(file) {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.preload = "auto"; v.muted = true; v.playsInline = true; v.src = url;
+  v.style.cssText = "position:fixed;left:0;bottom:0;width:200px;height:112px;opacity:.008;pointer-events:none;z-index:-1";
+  document.body.appendChild(v);
+  await new Promise((resolve, reject) => {
+    let done = false;
+    const ok = () => { if (!done) { done = true; resolve(); } };
+    v.onloadedmetadata = ok; v.onloadeddata = ok;
+    v.onerror = () => { if (!done) { done = true; reject(new Error("浏览器无法解码该视频")); } };
+    setTimeout(() => { if (!done && v.readyState >= 1) ok(); }, 8000);
+    setTimeout(() => { if (!done) { done = true; reject(new Error("打开视频超时")); } }, 20000);
+  }).catch(e => { URL.revokeObjectURL(url); v.remove(); throw e; });
+  return {
+    video: v, duration: v.duration, width: v.videoWidth, height: v.videoHeight,
+    close() { try { v.pause(); } catch (e) {} v.removeAttribute("src"); v.load(); v.remove(); URL.revokeObjectURL(url); }
+  };
+}
+
+let rVfcBroken = false;
+function nextFrame(video, timeout = 160) {
+  if (rVfcBroken || typeof video.requestVideoFrameCallback !== "function") return new Promise(r => setTimeout(r, 0));
+  return new Promise(resolve => {
+    let done = false;
+    const to = setTimeout(() => { if (!done) { done = true; rVfcBroken = true; resolve(); } }, timeout);
+    video.requestVideoFrameCallback(() => { if (!done) { done = true; clearTimeout(to); resolve(); } });
+  });
+}
+async function seekTo(video, t) {
+  const target = clamp(t, 0, Math.max(0, video.duration - 0.02));
+  if (Math.abs(video.currentTime - target) < 0.0005) { await nextFrame(video, 200); return; }
+  await new Promise(resolve => {
+    const clean = () => { video.removeEventListener("seeked", onSeek); video.removeEventListener("error", onErr); clearTimeout(to); };
+    const onSeek = () => { clean(); resolve(); };
+    const onErr = () => { clean(); resolve(); };
+    const to = setTimeout(() => { clean(); resolve(); }, 5000);
+    video.addEventListener("seeked", onSeek); video.addEventListener("error", onErr);
+    try { video.currentTime = target; } catch (e) { clean(); resolve(); }
+  });
+  await nextFrame(video, 200);
+}
+function drawFrame(video, canvas, out, cfg) {
+  const ctx = canvas.getContext("2d");
+  if (canvas.width !== out.w) canvas.width = out.w;
+  if (canvas.height !== out.h) canvas.height = out.h;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, out.w, out.h);
+  const W = video.videoWidth || out.w, H = video.videoHeight || out.h;
+  if (cfg.pad && cfg.resizeOn) {
+    const s = Math.min(out.w / W, out.h / H);
+    const dw = Math.round(W * s), dh = Math.round(H * s);
+    ctx.drawImage(video, Math.round((out.w - dw) / 2), Math.round((out.h - dh) / 2), dw, dh);
+  } else ctx.drawImage(video, 0, 0, out.w, out.h);
+}
+
+/* ================= 引擎二：ffmpeg.wasm ================= */
+const FOLDER_WORK = "/work";
+const ffCanvas = document.createElement("canvas");
+
+function framesPerWindow(w, h) {
+  const px = w * h;
+  if (px >= 1900000) return 40;
+  if (px >= 900000) return 60;
+  return 100;
+}
+
+function ffWindowArgs(item, cfg, input, ws, dur, rate) {
+  const a = ["-hide_banner", "-loglevel", "error", "-nostdin"];
+  if (item.container.tag === "海康 IMKH" || item.container.tag === "MPEG-PS") a.push("-f", "mpeg");
+  a.push("-ss", ws.toFixed(3), "-t", Math.max(0.05, dur).toFixed(3), "-i", input, "-an");
+  if (cfg.mode === "frame") {
+    a.push("-vf", `select=not(mod(n\\,${cfg.frameInterval}))`, "-fps_mode", "vfr");
+  } else {
+    a.push("-vf", `fps=${rate.toFixed(6)}`);
+  }
+  a.push("-y", `${FOLDER_WORK}/f_%05d.png`);
+  return a;
+}
+
+function drawBitmapToCanvas(bmp, canvas, out, cfg) {
+  const ctx = canvas.getContext("2d");
+  if (canvas.width !== out.w) canvas.width = out.w;
+  if (canvas.height !== out.h) canvas.height = out.h;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, out.w, out.h);
+  const W = bmp.width, H = bmp.height;
+  if (cfg.pad && cfg.resizeOn) {
+    const s = Math.min(out.w / W, out.h / H);
+    const dw = Math.round(W * s), dh = Math.round(H * s);
+    ctx.drawImage(bmp, Math.round((out.w - dw) / 2), Math.round((out.h - dh) / 2), dw, dh);
+  } else ctx.drawImage(bmp, 0, 0, out.w, out.h);
+}
+
+async function extractViaFFmpeg(item, cfg, sink, rec, vi, totalVideos) {
+  const ff = await FFCore.ensure();
+  await withMountedFile(ff, item, async input => {
+    const meta = await ffprobe(ff, input);
+    item.duration = meta.duration || item.duration;
+    item.width = meta.width || item.width;
+    item.height = meta.height || item.height;
+    item.fps = meta.fps || item.fps;
+    item.codec = meta.codec;
+    item.probed = true;
+    renderList();
+    if (!meta.duration) throw new Error("读不到视频时长");
+
+    const out = computeOutputSize(item.width, item.height, cfg);
+    rec.size = `${out.w}×${out.h}`;
+    if (out.note) log(`${item.name}：${out.note}`, "warn");
+    log(`${item.name}：${meta.width}×${meta.height} · ${meta.codec || "?"} · ${fmtSec(meta.duration)} · ${meta.fps || "?"}fps`, "info");
+
+    const fps = meta.fps || 25;
+    let ranges = cfg.ranges.length
+      ? cfg.ranges.map(([a, b]) => [Math.max(0, a), Math.min(b, meta.duration)]).filter(([a, b]) => b - a > 0.001)
+      : [[0, meta.duration]];
+    if (!ranges.length) throw new Error("指定的时间段完全超出视频时长");
+
+    // 每个区间换算采样率
+    const segs = [];
+    if (cfg.mode === "count") {
+      const totalLen = ranges.reduce((s, [a, b]) => s + (b - a), 0) || 1;
+      const N = Math.max(1, cfg.count);
+      let alloc = ranges.map(([a, b]) => Math.round(N * (b - a) / totalLen));
+      let diff = N - alloc.reduce((x, y) => x + y, 0);
+      for (let i = 0; diff !== 0 && i < alloc.length; i++) {
+        if (diff > 0) { alloc[i]++; diff--; } else if (alloc[i] > 0) { alloc[i]--; diff++; }
+      }
+      ranges.forEach(([a, b], i) => {
+        if (alloc[i] > 0) segs.push({ a, b, rate: alloc[i] / (b - a), want: alloc[i] });
+      });
+    } else {
+      const rate = cfg.mode === "time" ? 1 / cfg.interval : Math.max(1, fps) / cfg.frameInterval;
+      ranges.forEach(([a, b]) => segs.push({ a, b, rate, want: 0 }));
+    }
+    const totalExpect = segs.reduce((s, g) => s + Math.min(99999, (g.b - g.a) * g.rate), 0) || 1;
+
+    await ff.createDir(FOLDER_WORK).catch(() => {});
+    const ext = cfg.format === "png" ? "png" : "jpg";
+    const mime = ext === "png" ? "image/png" : "image/jpeg";
+    const perWin = framesPerWindow(out.w, out.h);
+
+    let dirHandle = null;
+    const folderName = `${item.stem}_frames`;
+    if (state.outMode === "fs") {
+      if (!state.outDir) throw new Error("输出目录已失效，请重新选择");
+      dirHandle = await state.outDir.getDirectoryHandle(folderName, { create: true });
+    }
+
+    let seq = 0, saved = 0, dedupSkip = 0, existSkip = 0, lastSig = null, doneFrames = 0;
+    let lastPreview = 0;
+
+    outer:
+    for (const seg of segs) {
+      // 窗口同时受「帧数」和「时长」约束：低频采样时避免一个窗口解几分钟视频
+      const winCap = Math.max(0.5, Math.min(perWin / seg.rate, 90));
+      let cur = seg.a;
+      while (cur < seg.b - 0.001) {
+        if (state.stopFlag) break outer;
+        // 已经接近上限时把窗口收窄，别为了 5 张图去解一分钟视频
+        let winSec = winCap;
+        if (cfg.maxFrames > 0) {
+          const remain = Math.max(1, cfg.maxFrames - (saved + dedupSkip));
+          winSec = Math.min(winSec, Math.max(1 / seg.rate, remain / seg.rate));
+        }
+        const ws = cur;
+        const we = Math.min(seg.b, ws + winSec);
+        cur = we;
+        // 预卷：seek 后头几帧是解码预热废帧（灰屏/错位）。预卷取采样步长的整数倍，保证采样相位不变。
+        const step = cfg.mode === "frame" ? cfg.frameInterval / Math.max(1, fps) : 1 / seg.rate;
+        const preroll = Math.min(30, Math.max(step, Math.ceil((3 / Math.max(1, fps)) / step) * step));
+        const seekTo = Math.max(0, ws - preroll);
+        const args = ffWindowArgs(item, cfg, input, seekTo, we - seekTo, seg.rate);
+
+        // 清掉上一窗口产物
+        for (const f of (await ff.listDir(FOLDER_WORK).catch(() => []))) {
+          if (!f.isDir) await ff.deleteFile(`${FOLDER_WORK}/${f.name}`).catch(() => {});
+        }
+
+        let prog = null;
+        if (typeof ff.on === "function") {
+          prog = ({ progress }) => {
+            const frac = clamp((doneFrames + progress * (we - ws) * seg.rate) / totalExpect, 0, 1);
+            setProgress(((vi + frac) / totalVideos) * 100,
+              `视频 ${vi + 1}/${totalVideos} · ${item.name} · 解码 ${fmtSec(ws)} / ${fmtSec(seg.b)}`);
+          };
+          ff.on("progress", prog);
+        }
+        let code = 0;
+        try { code = await ff.exec(args); }
+        finally { if (prog && ff.off) ff.off("progress", prog); }
+        if (code !== 0) log(`ffmpeg 返回码 ${code}（${fmtSec(ws)}~${fmtSec(we)}）`, "warn");
+
+        const outs = (await ff.listDir(FOLDER_WORK).catch(() => []))
+          .filter(f => !f.isDir && /\.png$/i.test(f.name))
+          .map(f => f.name)
+          .sort((x, y) => x.localeCompare(y));
+        if (!outs.length) { log(`${item.name}：${fmtSec(ws)}~${fmtSec(we)} 没有产出帧`, "warn"); continue; }
+
+        for (let k = 0; k < outs.length; k++) {
+          if (state.stopFlag) break outer;
+          const t = seekTo + k / seg.rate;
+          if (t < ws - 0.002) { await ff.deleteFile(`${FOLDER_WORK}/${outs[k]}`).catch(() => {}); continue; }
+          if (t > seg.b + 0.05) break;
+          const data = await ff.readFile(`${FOLDER_WORK}/${outs[k]}`);
+          await ff.deleteFile(`${FOLDER_WORK}/${outs[k]}`).catch(() => {});
+          doneFrames++;
+
+          let bmp;
+          try { bmp = await createImageBitmap(new Blob([data], { type: "image/png" })); }
+          catch (e) { log(`第 ${doneFrames} 帧解码失败：${e.message}`, "warn"); continue; }
+
+          if (cfg.dedup) {
+            const sig = signatureFromSource(bmp);
+            if (lastSig && isSimilar(sig, lastSig, cfg.threshold)) {
+              lastSig = sig; dedupSkip++; bmp.close && bmp.close(); continue;
+            }
+            lastSig = sig;
+          }
+          if (cfg.maxFrames > 0 && saved + dedupSkip >= cfg.maxFrames) { bmp.close && bmp.close(); break outer; }
+
+          drawBitmapToCanvas(bmp, ffCanvas, out, cfg);
+          if (bmp.close) bmp.close();
+          const blob = await canvasToBlob(ffCanvas, mime, cfg.quality);
+          seq++;
+          const fname = frameName(item.stem, seq, t, ext);
+          if (cfg.skipExisting && dirHandle) {
+            try { await dirHandle.getFileHandle(fname); existSkip++; continue; } catch (e) {}
+          }
+          if (dirHandle) {
+            const fh = await dirHandle.getFileHandle(fname, { create: true });
+            const w = await fh.createWritable();
+            await w.write(blob); await w.close();
+          } else {
+            await sink.add(`${folderName}/${fname}`, blob);
+          }
+          saved++;
+          if (performance.now() - lastPreview > 200) { lastPreview = performance.now(); previewBlob(blob); }
+          const frac = clamp(doneFrames / totalExpect, 0, 1);
+          setProgress(((vi + frac) / totalVideos) * 100,
+            `视频 ${vi + 1}/${totalVideos} · 已存 ${saved} 张 · ${fmtSec(t)}`);
+        }
+      }
+    }
+
+    rec.saved = saved; rec.skipped = dedupSkip + existSkip;
+    rec.note = [dedupSkip ? `相似去重 ${dedupSkip}` : "", existSkip ? `跳过已存在 ${existSkip}` : ""].filter(Boolean).join("，") || "—";
+    log(`[完成] ${item.name} → ${folderName}  抽出 ${saved} 张 · ${out.w}×${out.h}` +
+        (dedupSkip ? `（去重 ${dedupSkip}）` : "") + (existSkip ? `（跳过 ${existSkip}）` : ""), "ok");
+  });
+}
+
+function canvasToBlob(canvas, mime, quality) {
+  return new Promise(r => canvas.toBlob(r, mime, quality));
+}
+
+function previewBlob(blob) {
+  createImageBitmap(blob).then(bmp => {
+    const prev = $("#preview"), ctx = prev.getContext("2d");
+    const s = Math.min(prev.width / bmp.width, prev.height / bmp.height);
+    const dw = bmp.width * s, dh = bmp.height * s;
+    ctx.fillStyle = "#05080b"; ctx.fillRect(0, 0, prev.width, prev.height);
+    ctx.drawImage(bmp, (prev.width - dw) / 2, (prev.height - dh) / 2, dw, dh);
+    if (bmp.close) bmp.close();
+    $("#prevPh").style.display = "none";
+  }).catch(() => {});
+}
+
+/* ================= 引擎一执行 ================= */
+async function extractViaVideo(item, cfg, sink, rec, vi, totalVideos) {
+  const v = await openVideo(item.file);
+  if (!v.duration || !isFinite(v.duration)) { v.close(); throw new Error("读不到视频时长"); }
+  item.duration = v.duration; item.width = v.width; item.height = v.height; item.probed = true;
+  renderList();
+
+  const out = computeOutputSize(v.width, v.height, cfg);
+  rec.size = `${out.w}×${out.h}`;
+  if (out.note) log(`${item.name}：${out.note}`, "warn");
+
+  let fps = 25;
+  if (cfg.mode === "frame") {
+    fps = await estimateFps(v.video);
+    item.fps = fps;
+    log(`${item.name}：探测帧率 ${fps.toFixed(2)}fps`, "info");
+  }
+  const targets = buildTargets(v.duration, fps, cfg);
+  if (!targets.length) { v.close(); rec.note = "时间段超出视频时长"; log(`${item.name}：没有可抽的帧`, "warn"); return; }
+
+  const canvas = videoCanvas;
+  let dirHandle = null;
+  const folderName = `${item.stem}_frames`;
+  if (state.outMode === "fs") {
+    if (!state.outDir) throw new Error("输出目录已失效，请重新选择");
+    dirHandle = await state.outDir.getDirectoryHandle(folderName, { create: true });
+  }
+  const mime = cfg.format === "png" ? "image/png" : "image/jpeg";
+  const ext = cfg.format === "png" ? "png" : "jpg";
+  let seq = 0, saved = 0, dedupSkip = 0, existSkip = 0, lastSig = null, lastUi = 0;
+
+  for (let i = 0; i < targets.length; i++) {
+    if (state.stopFlag) break;
+    const t = targets[i];
+    await seekTo(v.video, t);
+    if (cfg.dedup) {
+      const sig = signatureFromSource(v.video);
+      if (lastSig && isSimilar(sig, lastSig, cfg.threshold)) { lastSig = sig; dedupSkip++; continue; }
+      lastSig = sig;
+    }
+    drawFrame(v.video, canvas, out, cfg);
+    seq++;
+    const fname = frameName(item.stem, seq, t, ext);
+    if (cfg.skipExisting && dirHandle) {
+      try { await dirHandle.getFileHandle(fname); existSkip++; continue; } catch (e) {}
+    }
+    const blob = await new Promise(r => canvas.toBlob(r, mime, cfg.quality));
+    if (!blob) continue;
+    if (dirHandle) {
+      const fh = await dirHandle.getFileHandle(fname, { create: true });
+      const w = await fh.createWritable(); await w.write(blob); await w.close();
+    } else await sink.add(`${folderName}/${fname}`, blob);
+    saved++;
+    if (performance.now() - lastUi > 130) {
+      lastUi = performance.now();
+      const prev = $("#preview"), pctx = prev.getContext("2d");
+      const s = Math.min(prev.width / out.w, prev.height / out.h);
+      pctx.fillStyle = "#05080b"; pctx.fillRect(0, 0, prev.width, prev.height);
+      pctx.drawImage(canvas, (prev.width - out.w * s) / 2, (prev.height - out.h * s) / 2, out.w * s, out.h * s);
+      $("#prevPh").style.display = "none";
+      setProgress(((vi + (i + 1) / targets.length) / totalVideos) * 100,
+        `视频 ${vi + 1}/${totalVideos} · 已保存 ${saved} 张`);
+    }
+  }
+  v.close();
+  rec.saved = saved; rec.skipped = dedupSkip + existSkip;
+  rec.note = [dedupSkip ? `相似去重 ${dedupSkip}` : "", existSkip ? `跳过已存在 ${existSkip}` : ""].filter(Boolean).join("，") || "—";
+  log(`[完成] ${item.name} → ${folderName}  抽出 ${saved} 张 · ${out.w}×${out.h}`, "ok");
+}
+
+async function estimateFps(video) {
+  if (typeof video.requestVideoFrameCallback !== "function") return 25;
+  try {
+    await seekTo(video, Math.min(1, Math.max(0, video.duration / 10)));
+    await video.play().catch(() => {});
+    let first = null, last = null, n = 0;
+    const deadline = performance.now() + 700;
+    await new Promise(resolve => {
+      const step = (now, meta) => {
+        if (first === null) first = meta.mediaTime;
+        last = meta.mediaTime; n++;
+        if (performance.now() < deadline) video.requestVideoFrameCallback(step); else resolve();
+      };
+      video.requestVideoFrameCallback(step);
+      setTimeout(resolve, 1200);
+    });
+    video.pause();
+    if (n >= 3 && last > first) {
+      const fps = (n - 1) / (last - first);
+      if (fps > 1 && fps < 240) return fps;
+    }
+  } catch (e) {}
+  try { video.pause(); } catch (e) {}
+  return 25;
+}
+
+/* ================= 主流程 ================= */
+async function run() {
+  if (state.running) return;
+  let cfg;
+  try { cfg = buildCfg(); } catch (e) { log(e.message, "err"); return; }
+  if (!state.videos.length) { log("请先选择视频文件或文件夹。", "err"); return; }
+  if (state.outMode === "fs" && !state.outDir) { log("请先选择输出文件夹，或切换成 ZIP 打包。", "err"); return; }
+
+  state.running = true; state.stopFlag = false; state.records = [];
+  $("#btnRun").disabled = true; $("#btnStop").disabled = false;
+  $("#btnReport").disabled = true; $("#btnClear").disabled = true;
+  setState("运行中", "ok");
+
+  const totalVideos = state.videos.length;
+  const needFF = cfg.engine === "ffmpeg" || state.videos.some(v => v.container.engine === "ffmpeg");
+  const zip = state.outMode === "zip" ? new ZipBuilder() : null;
+  const t0 = performance.now();
+  let grandSaved = 0;
+
+  if (needFF) {
+    setState("初始化解码核心", "warn");
+    setProgress(0, "正在加载 ffmpeg.wasm 解码核心（首次约 31MB）…");
+    try {
+      await FFCore.ensure(p => {
+        setProgress(0, `正在初始化解码核心 ${Math.round(p * 100)}%`);
+        $("#ffPill").textContent = `加载 ${Math.round(p * 100)}%`;
+        $("#ffPill").className = "pill warn";
+        if (p >= 1) { $("#ffPill").textContent = "已加载"; $("#ffPill").className = "pill ok"; }
+      });
+      log("ffmpeg.wasm 解码核心已就绪", "ok");
+    } catch (e) {
+      log("初始化解码核心失败：" + (e.message || e), "err");
+      state.running = false;
+      $("#btnRun").disabled = false; $("#btnStop").disabled = true; $("#btnClear").disabled = false;
+      setState("失败", "err");
+      return;
+    }
+    setState("运行中", "ok");
+  }
+
+  log("=".repeat(56), "info");
+  log("参数：" + describeCfg(cfg), "info");
+
+  for (let vi = 0; vi < totalVideos; vi++) {
+    if (state.stopFlag) break;
+    const item = state.videos[vi];
+    item.status = "进行中"; renderList();
+    const rec = { name: item.name, status: "成功", saved: 0, skipped: 0, size: "", dur: item.duration, cost: 0, note: "", engine: "" };
+    const started = performance.now();
+    try {
+      const useFF = cfg.engine === "ffmpeg" || item.container.engine === "ffmpeg";
+      rec.engine = useFF ? "ffmpeg.wasm" : "浏览器";
+      log(`[开始] ${item.name}（${rec.engine}）`, "info");
+      if (useFF) await extractViaFFmpeg(item, cfg, zip, rec, vi, totalVideos);
+      else {
+        try { await extractViaVideo(item, cfg, zip, rec, vi, totalVideos); }
+        catch (e) {
+          log(`${item.name}：浏览器解码失败（${e.message}），改用 ffmpeg 重试`, "warn");
+          rec.saved = 0; rec.skipped = 0;
+          await FFCore.ensure();
+          rec.engine = "ffmpeg.wasm(回退)";
+          await extractViaFFmpeg(item, cfg, zip, rec, vi, totalVideos);
+        }
+      }
+      grandSaved += rec.saved;
+    } catch (e) {
+      rec.status = "失败"; rec.note = e.message || String(e);
+      log(`[失败] ${item.name}: ${rec.note}`, "err");
+    }
+    if (state.stopFlag && rec.status === "成功") rec.status = "已中断";
+    rec.cost = (performance.now() - started) / 1000;
+    item.status = rec.status === "成功" ? "成功" : rec.status === "已中断" ? "待处理" : "失败";
+    state.records.push(rec);
+    renderList();
+  }
+
+  const cost = (performance.now() - t0) / 1000;
+  const okCount = state.records.filter(r => r.status === "成功").length;
+  const failCount = state.records.filter(r => r.status === "失败").length;
+
+  if (zip && zip.files.length) {
+    setProgress(100, "正在生成 ZIP…");
+    const blob = zip.build();
+    const stamp = localStamp();
+    downloadBlob(blob, `frames_${stamp}.zip`);
+    const td = new TextDecoder();
+    const dirs = new Set(zip.files.map(f => td.decode(f.nameBytes).split("/")[0]));
+    log(`ZIP 已生成：${(blob.size / 1048576).toFixed(1)} MB，` +
+        `${dirs.size} 个视频文件夹 / ${zip.files.length} 张图` +
+        (dirs.size > 1 ? "，已合并进同一个 ZIP" : ""), "ok");
+  }
+
+  state.running = false;
+  $("#btnRun").disabled = false; $("#btnStop").disabled = true; $("#btnClear").disabled = false;
+  $("#btnReport").disabled = state.records.length === 0;
+  setState(state.stopFlag ? "已停止" : "完成", failCount ? "warn" : "ok");
+  setProgress(state.stopFlag ? 0 : 100, state.stopFlag ? "已停止" : `完成：共抽出 ${grandSaved} 张`);
+  log(`全部结束：成功 ${okCount} / 失败 ${failCount}，共抽出 ${grandSaved} 张，总耗时 ${cost.toFixed(1)}s`, failCount ? "warn" : "ok");
+}
+
+function describeCfg(cfg) {
+  const p = [];
+  p.push(cfg.mode === "time" ? `每 ${cfg.interval}s 抽 1 帧` : cfg.mode === "frame" ? `每 ${cfg.frameInterval} 帧抽 1 帧` : `均匀抽 ${cfg.count} 张`);
+  if (cfg.ranges.length) p.push("范围 " + cfg.ranges.map(([a, b]) => `${fmtSec(a)}-${fmtSec(b)}`).join(", "));
+  p.push(`格式 ${cfg.format.toUpperCase()}` + (cfg.format === "jpg" ? `(质量 ${Math.round(cfg.quality * 100)})` : ""));
+  if (cfg.resizeOn) p.push(`尺寸 ${cfg.resizeW || "自动"}×${cfg.resizeH || "自动"}${cfg.pad ? " 补黑边" : ""}`);
+  if (cfg.includeFirst) p.push("含首帧");
+  if (cfg.dedup) p.push(`相似去重(${cfg.threshold})`);
+  if (cfg.maxFrames) p.push(`上限 ${cfg.maxFrames} 张`);
+  if (cfg.skipExisting) p.push("跳过已存在");
+  return p.join(" | ");
+}
+
+$("#btnRun").onclick = () => run().catch(e => {
+  log("运行异常：" + (e.message || e), "err");
+  state.running = false;
+  $("#btnRun").disabled = false; $("#btnStop").disabled = true;
+  setState("出错", "err");
+});
+$("#btnStop").onclick = () => {
+  state.stopFlag = true;
+  $("#btnStop").disabled = true;
+  setState("正在停止…", "warn");
+  log("已发出停止信号，等待当前视频收尾…", "warn");
+};
+
+/* ================= CSV ================= */
+$("#btnReport").onclick = () => {
+  const head = ["视频", "引擎", "状态", "抽帧数", "去重跳过", "输出尺寸", "时长(s)", "耗时(s)", "备注"];
+  const q = s => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
+  const rows = state.records.map(r => [r.name, r.engine, r.status, r.saved, r.skipped, r.size, (r.dur || 0).toFixed(1), r.cost.toFixed(1), r.note].map(q).join(","));
+  const csv = "\uFEFF" + [head.map(q).join(","), ...rows].join("\r\n");
+  const stamp = localStamp();
+  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `抽帧报告_${stamp}.csv`);
+  log("报告已生成并开始下载", "ok");
+};
+
+/* ================= 主题切换 ================= */
+const THEME_KEY = "vfe-theme";
+const ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.1M12 19.3v2.1M4.7 4.7l1.5 1.5M17.8 17.8l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.7 19.3l1.5-1.5M17.8 6.2l1.5-1.5"/></svg>';
+const ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.1A8.4 8.4 0 1 1 9.9 3.6a6.7 6.7 0 0 0 10.5 10.5z"/></svg>';
+
+function applyTheme(t, remember) {
+  document.documentElement.dataset.theme = t;
+  document.documentElement.style.colorScheme = t;
+  if (remember) { try { localStorage.setItem(THEME_KEY, t); } catch (e) {} }
+  const b = $("#btnTheme");
+  if (b) {
+    b.innerHTML = t === "dark" ? ICON_MOON : ICON_SUN;
+    b.title = t === "dark" ? "切换到浅色" : "切换到深色";
+  }
+}
+
+applyTheme(document.documentElement.dataset.theme || "light", false);
+$("#btnTheme").onclick = () => {
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
+};
+
+/* ================= 启动 ================= */
+log("视频抽帧工具已就绪", "ok");
+log("使用步骤：1) 选视频 → 2) 设抽帧方式 → 3) 开始抽帧（海康文件会自动用 ffmpeg 解码）", "info");
+</script>
+</body>
+</html>
