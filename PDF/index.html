@@ -1,0 +1,2798 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <script>
+    // 主题提前应用，避免首屏闪白；默认跟随系统，用户手动切换后锁定
+    (function () {
+      try {
+        var KEY = 'pdf-editor-theme-v1';
+        var saved = localStorage.getItem(KEY);
+        var t = (saved && saved !== 'system') ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = t;
+        document.documentElement.style.colorScheme = t;
+        if (t === 'dark') document.documentElement.style.background = '#0b1220';
+      } catch (e) { }
+    })();
+  </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" id="themeColorMeta" content="#ffffff" />
+  <title>PDF 编辑台</title>
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='3'%20y1='1'%20x2='29'%20y2='31'%20gradientUnits='userSpaceOnUse'%3E%3Cstop%20offset='0'%20stop-color='%235aa2ff'/%3E%3Cstop%20offset='.55'%20stop-color='%233b82f6'/%3E%3Cstop%20offset='1'%20stop-color='%231d4ed8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width='32'%20height='32'%20rx='9.5'%20fill='url(%23g)'/%3E%3Crect%20x='8'%20y='5.6'%20width='16'%20height='20.8'%20rx='2.6'%20fill='%23fff'/%3E%3Cpath%20d='M18.9%205.6%2024%2010.7H18.9Z'%20fill='%23cfe1fd'/%3E%3Crect%20x='10.9'%20y='12.8'%20width='9.8'%20height='2.4'%20rx='1.2'%20fill='%239dbdf4'/%3E%3Crect%20x='10.9'%20y='17.5'%20width='3'%20height='2.4'%20rx='1.2'%20fill='%239dbdf4'/%3E%3Crect%20x='14.6'%20y='16'%20width='2.8'%20height='5'%20rx='1.4'%20fill='%231d4ed8'/%3E%3Crect%20x='18.2'%20y='17.5'%20width='2.9'%20height='2.4'%20rx='1.2'%20fill='%239dbdf4'/%3E%3C/svg%3E" />
+  <style>
+    /* ══════════════════════════════════════════════════════════
+       组件内不出现硬编码颜色，主题切换只改变量
+       ══════════════════════════════════════════════════════════ */
+
+    /* ── 1. 变量：浅色 ── */
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --panel-hover: #f1f5f9;
+      --surface: #f1f5f9;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --border-hover: #cbd5e1;
+      --text: #0f172a;
+      --text-strong: #1f2937;
+      --text-secondary: #374151;
+      --text-muted: #475569;
+      --weak: #64748b;
+      --primary: #3b82f6;
+      --primary-on: #ffffff;
+      --primary-light: #eff6ff;
+      --primary-soft: rgba(59, 130, 246, .12);
+      --accent-blue: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warn: #d97706;
+
+      --badge-bg: #dbeafe;
+      --badge-ink: #2563eb;
+      --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .08);
+      --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, .08), 0 4px 6px -2px rgba(0, 0, 0, .04);
+      --scrollbar-track: #f1f5f9;
+      --scrollbar-thumb: #cbd5e1;
+      --scrollbar-thumb-hover: #94a3b8;
+
+      /* 操作按钮：*-300 底 + *-500 边 + *-900 字 */
+      --btn-blue-bg: #93c5fd; --btn-blue-bg-hover: #60a5fa; --btn-blue-ink: #1e3a8a; --btn-blue-border: #3b82f6;
+      --btn-sky-bg: #7dd3fc; --btn-sky-bg-hover: #38bdf8; --btn-sky-ink: #0c4a6e; --btn-sky-border: #0ea5e9;
+      --btn-emerald-bg: #6ee7b7; --btn-emerald-bg-hover: #34d399; --btn-emerald-ink: #064e3b; --btn-emerald-border: #059669;
+      --btn-amber-bg: #fcd34d; --btn-amber-bg-hover: #fbbf24; --btn-amber-ink: #78350f; --btn-amber-border: #d97706;
+      --btn-rose-bg: #fda4af; --btn-rose-bg-hover: #fb7185; --btn-rose-ink: #881337; --btn-rose-border: #f43f5e;
+      --btn-gray-bg: #e2e8f0; --btn-gray-bg-hover: #cbd5e1; --btn-gray-ink: #111827; --btn-gray-border: #cbd5e1;
+
+      --hl: rgba(250, 204, 21, .45);
+    }
+
+    /* ── 2. 变量：深色 ── */
+    [data-theme="dark"] {
+      --bg: #0b1220;
+      --panel: #111827;
+      --panel-hover: #1e293b;
+      --surface: #1f2937;
+      --surface-soft: rgba(31, 41, 55, .5);
+      --border: #1f2937;
+      --border-hover: #475569;
+      --text: #f1f5f9;
+      --text-strong: #e5e7eb;
+      --text-secondary: #e5e7eb;
+      --text-muted: #9ca3af;
+      --weak: #6b7280;
+      --primary: #60a5fa;
+      --primary-on: #0b1220;
+      --primary-light: rgba(96, 165, 250, .14);
+      --primary-soft: rgba(96, 165, 250, .22);
+      --accent-blue: #93c5fd;
+      --success: #4ade80;
+      --danger: #f87171;
+      --warn: #fbbf24;
+
+      --badge-bg: rgba(30, 64, 175, .45);
+      --badge-ink: #93c5fd;
+      --shadow: 0 1px 3px rgba(0, 0, 0, .5);
+      --shadow-lg: 0 10px 25px rgba(0, 0, 0, .55);
+      --scrollbar-track: #1e293b;
+      --scrollbar-thumb: #475569;
+      --scrollbar-thumb-hover: #64748b;
+
+      --btn-blue-bg: rgba(30, 64, 175, .3); --btn-blue-bg-hover: rgba(30, 64, 175, .55); --btn-blue-ink: #93c5fd; --btn-blue-border: #1d4ed8;
+      --btn-sky-bg: rgba(12, 74, 110, .3); --btn-sky-bg-hover: rgba(12, 74, 110, .55); --btn-sky-ink: #7dd3fc; --btn-sky-border: #0369a1;
+      --btn-emerald-bg: rgba(6, 78, 59, .3); --btn-emerald-bg-hover: rgba(6, 78, 59, .55); --btn-emerald-ink: #6ee7b7; --btn-emerald-border: #059669;
+      --btn-amber-bg: rgba(120, 53, 15, .3); --btn-amber-bg-hover: rgba(120, 53, 15, .55); --btn-amber-ink: #fcd34d; --btn-amber-border: #d97706;
+      --btn-rose-bg: rgba(136, 19, 55, .35); --btn-rose-bg-hover: rgba(136, 19, 55, .6); --btn-rose-ink: #fda4af; --btn-rose-border: #be123c;
+      --btn-gray-bg: #1f2937; --btn-gray-bg-hover: #374151; --btn-gray-ink: #d1d5db; --btn-gray-border: #6b7280;
+
+      --hl: rgba(250, 204, 21, .38);
+    }
+
+    /* ── 3. 基础 ── */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background-color .15s, color .15s;
+    }
+    input, button, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+    ::selection { background: var(--primary-soft); }
+
+    .custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+    .custom-scrollbar::-webkit-scrollbar { height: 8px; width: 8px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); background-clip: content-box; }
+
+    /* ── 4. 工具类 ── */
+    .row { display: flex; align-items: center; }
+    .stack { display: flex; flex-direction: column; }
+    .grow { flex: 1; min-width: 0; }
+    .spacer { margin-left: auto; }
+    .hidden { display: none !important; }
+    .fs-11 { font-size: 11px; }
+    .fs-12 { font-size: 12px; }
+    .fw-bold { font-weight: 700; }
+    .c-muted { color: var(--text-muted); }
+    .c-weak { color: var(--weak); }
+    .c-primary { color: var(--primary); }
+    .c-danger { color: var(--danger); }
+    .truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nowrap { white-space: nowrap; }
+    .ic { width: 15px; height: 15px; flex-shrink: 0; }
+    .ic-14 { width: 14px; height: 14px; flex-shrink: 0; }
+
+    /* ── 5. 顶栏 ── */
+    .header {
+      min-height: calc(52px + env(safe-area-inset-top));
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: env(safe-area-inset-top) clamp(14px, 1.4vw, 24px) 0;
+      position: relative;
+      z-index: 100;
+      box-shadow: var(--shadow);
+      flex-shrink: 0;
+      transition: background-color .2s, border-color .2s;
+    }
+    .header-inner { width: 100%; max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+    .logo { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .logo-icon {
+      width: 30px; height: 30px; border-radius: 9px;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(37, 99, 235, .25), 0 3px 9px rgba(37, 99, 235, .16);
+    }
+    .logo-icon svg { width: 30px; height: 30px; display: block; border-radius: 9px; }
+    [data-theme="dark"] .logo-icon { box-shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .07); }
+    .logo-title { font-size: 14px; font-weight: 700; letter-spacing: .01em; }
+    .tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 20px; padding: 0 7px; border-radius: 999px;
+      background: var(--badge-bg); color: var(--badge-ink);
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .tag-ghost { background: var(--surface); color: var(--text-muted); border: 1px solid var(--border); }
+    #fileChip { max-width: 260px; min-width: 0; margin-left: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 20px; }
+    .home-btn {
+      width: 26px; height: 26px; border-radius: 7px;
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--weak); border: 1px solid transparent; background: transparent;
+      transition: background-color .15s, color .15s, border-color .15s;
+      flex-shrink: 0;
+      margin-left: 1px;
+    }
+    .home-btn:hover { background: var(--panel-hover); color: var(--primary); border-color: var(--border); }
+    [data-theme="dark"] .home-btn { color: var(--text-muted); }
+    .home-btn svg { width: 14px; height: 14px; }
+    .icon-btn {
+      width: 32px; height: 32px; border-radius: 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--text-secondary); border: 1px solid transparent; background: transparent;
+      transition: background-color .15s, color .15s, border-color .15s;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover { background: var(--panel-hover); color: var(--primary); border-color: var(--border); }
+    .icon-btn svg { width: 17px; height: 17px; }
+    #iconMoon { display: none; }
+    [data-theme="dark"] #iconSun { display: none; }
+    [data-theme="dark"] #iconMoon { display: block; }
+
+    /* ── 6. 主区 ── */
+    .page {
+      flex: 1; min-height: 0;
+      width: 100%; max-width: 1180px; margin: 0 auto;
+      padding: 14px clamp(12px, 1.4vw, 24px) 16px;
+      display: flex; flex-direction: column; gap: 12px;
+      overflow: hidden;
+    }
+    .editor-grid {
+      flex: 1; min-height: 0;
+      display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+    }
+    @media (min-width: 1024px) {
+      .editor-grid { grid-template-columns: minmax(0, 1fr) 284px; gap: 14px; }
+    }
+
+    /* ── 7. 卡片 ── */
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; box-shadow: var(--shadow);
+      min-width: 0; min-height: 0;
+      transition: background-color .2s, border-color .2s;
+    }
+    .card-head {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 12px; border-bottom: 1px solid var(--border);
+      font-size: 12px; font-weight: 700; color: var(--text-secondary);
+    }
+    .card-body { padding: 12px; }
+
+    /* ── 8. 按钮 / 输入 ── */
+    .btn {
+      height: 32px; padding: 0 11px; border-radius: 8px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 1px solid var(--btn-gray-border);
+      background: var(--btn-gray-bg); color: var(--btn-gray-ink);
+      font-size: 13px; font-weight: 600; white-space: nowrap;
+      transition: background-color .15s, border-color .15s, color .15s, opacity .15s;
+    }
+    .btn:hover { background: var(--btn-gray-bg-hover); }
+    .btn:active { transform: translateY(.5px); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; transform: none; }
+    .btn-primary { background: var(--btn-blue-bg); border-color: var(--btn-blue-border); color: var(--btn-blue-ink); }
+    .btn-primary:hover { background: var(--btn-blue-bg-hover); }
+    .btn-emerald { background: var(--btn-emerald-bg); border-color: var(--btn-emerald-border); color: var(--btn-emerald-ink); }
+    .btn-emerald:hover { background: var(--btn-emerald-bg-hover); }
+    .btn-rose { background: var(--btn-rose-bg); border-color: var(--btn-rose-border); color: var(--btn-rose-ink); }
+    .btn-rose:hover { background: var(--btn-rose-bg-hover); }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text-secondary); }
+    .btn-ghost:hover { background: var(--panel-hover); border-color: var(--border-hover); color: var(--text); }
+    .btn-icon { width: 32px; padding: 0; }
+    .btn-block { width: 100%; }
+    .btn-sm { height: 28px; font-size: 12px; padding: 0 9px; border-radius: 7px; }
+
+    .tool {
+      height: 32px; padding: 0 10px; border-radius: 8px;
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid transparent; background: transparent;
+      color: var(--text-secondary); font-size: 13px; font-weight: 600;
+      transition: background-color .15s, border-color .15s, color .15s;
+      white-space: nowrap;
+    }
+    .tool:hover { background: var(--panel-hover); border-color: var(--border); }
+    .tool.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+    .tool:disabled { opacity: .42; cursor: not-allowed; background: transparent; border-color: transparent; color: var(--text-secondary); }
+    .tool svg { width: 15px; height: 15px; }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field > label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .input, .select {
+      height: 32px; width: 100%; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      padding: 0 9px; font-size: 13px; outline: none;
+      transition: border-color .15s, box-shadow .15s, background-color .15s;
+    }
+    .input:focus, .select:focus { border-color: var(--primary); background: var(--panel); box-shadow: 0 0 0 3px var(--primary-soft); }
+    .input-num { width: 68px; text-align: center; }
+    textarea.input { height: auto; padding: 7px 9px; resize: vertical; min-height: 62px; line-height: 1.5; }
+    .select { appearance: none; padding-right: 26px; background-image: linear-gradient(45deg, transparent 50%, var(--weak) 50%), linear-gradient(135deg, var(--weak) 50%, transparent 50%); background-position: calc(100% - 14px) 14px, calc(100% - 9px) 14px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+
+    .hint { font-size: 11.5px; line-height: 1.65; color: var(--weak); }
+    .divider-v { width: 1px; height: 20px; background: var(--border); flex-shrink: 0; }
+
+    /* ── 9. 工具栏 ── */
+    .toolbar {
+      flex-shrink: 0;
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 8px; flex-wrap: wrap;
+    }
+    .toolbar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 3px; flex-shrink: 0; }
+    .zoom-val {
+      min-width: 46px; text-align: center; font-size: 12px; font-weight: 700;
+      color: var(--text-muted); font-variant-numeric: tabular-nums;
+    }
+
+    /* ── 10. 阅读区 ── */
+    .viewer { display: flex; flex-direction: column; overflow: hidden; position: relative; }
+    .stage-wrap { flex: 1; display: flex; min-height: 0; min-width: 0; }
+
+    .rail {
+      width: 118px; flex: 0 0 118px;
+      border-right: 1px solid var(--border);
+      background: var(--surface-soft);
+      padding: 10px 8px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .thumb {
+      position: relative; padding: 0; border: 2px solid transparent;
+      border-radius: 6px; background: var(--panel); overflow: hidden;
+      box-shadow: var(--shadow); line-height: 0; flex-shrink: 0;
+      transition: border-color .15s, box-shadow .15s, opacity .15s;
+    }
+    .thumb:hover { border-color: var(--border-hover); }
+    .thumb.active { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+    .thumb img, .thumb canvas { width: 100%; height: auto; display: block; }
+    .thumb-ph { width: 100%; aspect-ratio: 1 / 1.414; background: var(--surface); }
+    .thumb-num {
+      position: absolute; right: 3px; bottom: 3px; z-index: 2;
+      min-width: 15px; padding: 0 3px; border-radius: 4px;
+      background: rgba(15, 23, 42, .68); color: #fff;
+      font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .thumb.deleted { opacity: .45; }
+    .thumb.deleted::after {
+      content: "已删除"; position: absolute; inset: 0; z-index: 1;
+      display: grid; place-items: center;
+      background: rgba(220, 38, 38, .16); color: #b91c1c;
+      font-size: 11px; font-weight: 700; line-height: 1.2;
+    }
+    .thumb.has-anno::before {
+      content: ""; position: absolute; left: 3px; top: 3px; z-index: 2;
+      width: 6px; height: 6px; border-radius: 50%; background: var(--primary);
+    }
+
+    .stage {
+      flex: 1; min-width: 0; min-height: 0; overflow: auto;
+      display: flex; padding: 18px;
+      background-color: var(--surface);
+      background-image: radial-gradient(var(--border) 1px, transparent 1px);
+      background-size: 16px 16px;
+      position: relative;
+    }
+    .page-shell {
+      position: relative; margin: auto;
+      background: #fff; box-shadow: var(--shadow-lg);
+      flex-shrink: 0; border-radius: 2px;
+    }
+    .page-shell canvas { display: block; border-radius: 2px; }
+    .overlay { position: absolute; inset: 0; touch-action: none; }
+    .overlay.creating { cursor: crosshair; }
+    .overlay.tool-text { cursor: text; }
+    .overlay.tool-retext { cursor: text; }
+    .overlay.tool-image { cursor: copy; }
+    .overlay.tool-draw { cursor: crosshair; }
+
+    /* 批注元素 */
+    .anno { position: absolute; user-select: none; }
+    .anno.text {
+      color: #dc2626; cursor: move;
+      white-space: pre-wrap; word-break: break-word;
+      outline: 1px dashed transparent; outline-offset: 2px;
+      min-width: 12px; overflow-wrap: anywhere;
+    }
+    .anno.text[data-empty="1"]::before { content: "输入文字"; color: #94a3b8; }
+    .anno.text[contenteditable="true"] { cursor: text; outline: 1px dashed var(--primary); background: rgba(59, 130, 246, .05); }
+    .anno-shield { position: absolute; background: #fff; pointer-events: none; }
+    .anno.white { background: #fff; cursor: move; }
+    .anno.highlight { background: var(--hl); cursor: move; mix-blend-mode: multiply; }
+    .anno.image { cursor: move; }
+    .anno.image img { width: 100%; height: 100%; display: block; object-fit: fill; pointer-events: none; }
+    .anno.selected { outline: 2px solid var(--primary); outline-offset: 1px; z-index: 50; }
+    .anno .handle {
+      position: absolute; right: -5px; bottom: -5px;
+      width: 10px; height: 10px; border-radius: 2px;
+      background: var(--primary); border: 1.5px solid #fff;
+      cursor: nwse-resize; z-index: 51;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+    }
+    .ghost { position: absolute; border: 1.5px dashed var(--primary); background: var(--primary-soft); pointer-events: none; }
+    .ghost.hl { background: var(--hl); border-color: #eab308; }
+    .ghost.wh { background: #fff; border-color: #94a3b8; }
+
+    /* 视图内浮动页码 */
+    .viewer-bar {
+      flex-shrink: 0; height: 40px;
+      border-top: 1px solid var(--border);
+      display: flex; align-items: center; gap: 6px;
+      padding: 0 8px; background: var(--panel);
+    }
+    .pg-ind {
+      font-size: 12px; font-weight: 700; color: var(--text-muted);
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+
+    .empty {
+      flex: 1; margin: 14px; border: 1.5px dashed var(--border-hover);
+      border-radius: 12px; background: var(--surface-soft);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 26px 20px; text-align: center; cursor: pointer;
+      transition: border-color .15s, background-color .15s;
+    }
+    .empty.hot { border-color: var(--primary); background: var(--primary-light); }
+    .empty-icon {
+      width: 54px; height: 54px; border-radius: 14px;
+      background: var(--panel); border: 1px solid var(--border);
+      display: grid; place-items: center; color: var(--primary);
+      box-shadow: var(--shadow);
+    }
+    .empty-icon svg { width: 24px; height: 24px; }
+    .empty h2 { font-size: 15px; font-weight: 700; color: var(--text-strong); }
+    .empty p { font-size: 12.5px; color: var(--text-muted); max-width: 380px; line-height: 1.7; }
+    .empty .feats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 2px; }
+
+    /* ── 11. 右侧面板 ── */
+    .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding-right: 2px; }
+    /* 卡片不参与压缩，否则内容会被裁切；超高时由 .side 滚动 */
+    .side > .card { flex: 0 0 auto; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+    .swatch {
+      width: 22px; height: 22px; border-radius: 6px; border: 2px solid transparent;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); cursor: pointer;
+      transition: transform .12s, border-color .12s;
+    }
+    .swatch:hover { transform: scale(1.08); }
+    .swatch.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .seg .btn { width: 100%; }
+
+    .kbd-list { display: flex; flex-direction: column; gap: 6px; }
+    .kbd-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+    kbd {
+      display: inline-block; min-width: 18px; padding: 1px 5px;
+      border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px;
+      background: var(--surface-soft); color: var(--text-secondary);
+      font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; text-align: center;
+    }
+
+    details.tips { border-top: 1px solid var(--border); padding-top: 10px; }
+    details.tips > summary {
+      list-style: none; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-muted);
+      display: flex; align-items: center; gap: 6px;
+    }
+    details.tips > summary::-webkit-details-marker { display: none; }
+    details.tips[open] > summary { color: var(--primary); margin-bottom: 8px; }
+
+    /* ── 12. 加载 / 提示 ── */
+    .loading {
+      position: absolute; inset: 0; z-index: 60;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      background: var(--panel); opacity: .92; font-size: 13px; color: var(--text-muted);
+      font-weight: 600;
+    }
+    .spin {
+      width: 18px; height: 18px; border-radius: 50%;
+      border: 2px solid var(--primary-soft); border-top-color: var(--primary);
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast-wrap { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 999; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+    .toast {
+      padding: 8px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      box-shadow: var(--shadow-lg); animation: toastIn .18s ease-out;
+      max-width: 82vw;
+    }
+    .toast.err { border-color: #f43f5e; color: #e11d48; }
+    .toast.ok { border-color: #10b981; color: #059669; }
+    .toast.warn { border-color: #f59e0b; color: #b45309; max-width: min(92vw, 560px); line-height: 1.6; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } }
+
+    /* ── 13. 移动端 ── */
+    @media (max-width: 1023px) {
+      body { overflow: auto; }
+      .page { overflow: visible; height: auto; }
+      .editor-grid { grid-template-columns: minmax(0, 1fr); }
+      .viewer { height: min(66vh, 560px); }
+      .side { overflow: visible; }
+      .rail {
+        width: 74px; flex: 0 0 74px; padding: 8px 6px; gap: 6px;
+      }
+      .stage { padding: 12px; }
+      .tool span { display: none; }
+      .tool { padding: 0 8px; }
+      .logo-title { font-size: 13px; }
+      .logo-icon, .logo-icon svg { width: 26px; height: 26px; border-radius: 8px; }
+      #fileChip { max-width: 96px; }
+      .empty { margin: 10px; padding: 20px 14px; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- 图标精灵 -->
+  <svg style="display:none" aria-hidden="true">
+    <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </symbol>
+    <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5.5 9.5V20h13V9.5" />
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 13.2A8.4 8.4 0 1 1 10.8 3a6.8 6.8 0 0 0 10.2 10.2z" />
+    </symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <path d="M5 3l6.5 17 2.6-6.4L20.5 11z" />
+    </symbol>
+    <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M5 6.5V5h14v1.5M12 5v14M9 19h6" />
+    </symbol>
+    <symbol id="i-retext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 7.5V6h7v1.5M7 6v8.5M5 14.5h4" />
+      <path d="M13.6 19.4l.5-2.6 5-5 2.1 2.1-5 5z" />
+    </symbol>
+    <symbol id="i-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M7.5 10h9M7.5 14h5" stroke-linecap="round" opacity=".45" />
+    </symbol>
+    <symbol id="i-hl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.5 4.5l5 5-8.2 8.2H6.5v-4.8z" />
+      <path d="M4 20.5h16" />
+    </symbol>
+    <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="M4.5 17l4.6-4.4 3.4 3.2 3-2.6 4 3.8" />
+    </symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 14L4 9l5-5" />
+      <path d="M4 9h9.5a6.5 6.5 0 0 1 0 13H10" />
+    </symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15 14l5-5-5-5" />
+      <path d="M20 9h-9.5a6.5 6.5 0 0 0 0 13H14" />
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M12 5v14M5 12h14" />
+    </symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M5 12h14" />
+    </symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5" />
+    </symbol>
+    <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 6l-6 6 6 6" />
+    </symbol>
+    <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 6l6 6-6 6" />
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5" />
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4.5 20h15" />
+    </symbol>
+    <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <path d="M3.5 8.5V6a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h6a1.5 1.5 0 0 1 1.5 1.5v2" />
+      <path d="M3.5 9.5h17l-2 9.5h-15z" />
+    </symbol>
+    <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </symbol>
+    <symbol id="i-plus-page" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+      <path d="M17 3v6M14 6h6" />
+    </symbol>
+  </svg>
+
+  <!-- 顶栏 -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <defs>
+              <linearGradient id="lgPdfMark" x1="3" y1="1" x2="29" y2="31" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#5aa2ff" />
+                <stop offset=".55" stop-color="#3b82f6" />
+                <stop offset="1" stop-color="#1d4ed8" />
+              </linearGradient>
+            </defs>
+            <rect width="32" height="32" rx="9.5" fill="url(#lgPdfMark)" />
+            <rect x="8" y="5.6" width="16" height="20.8" rx="2.6" fill="#fff" />
+            <path d="M18.9 5.6 24 10.7 H18.9 Z" fill="#cfe1fd" />
+            <rect x="10.9" y="12.8" width="9.8" height="2.4" rx="1.2" fill="#9dbdf4" />
+            <rect x="10.9" y="17.5" width="3" height="2.4" rx="1.2" fill="#9dbdf4" />
+            <rect x="14.6" y="16" width="2.8" height="5" rx="1.4" fill="#1d4ed8" />
+            <rect x="18.2" y="17.5" width="2.9" height="2.4" rx="1.2" fill="#9dbdf4" />
+          </svg>
+        </span>
+        <span class="logo-title">PDF 编辑台</span>
+        <a class="home-btn" href="/" title="返回工具箱" aria-label="返回工具箱">
+          <svg><use href="#i-home"></use></svg>
+        </a>
+        <span class="tag hidden" id="fileChip"></span>
+      </div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="btnTheme" title="切换深浅色" aria-label="切换深浅色">
+        <svg id="iconSun"><use href="#i-sun"></use></svg>
+        <svg id="iconMoon"><use href="#i-moon"></use></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主区 -->
+  <main class="page">
+    <!-- 工具栏 -->
+    <div class="card toolbar">
+      <button class="tool active" data-tool="select" title="选择 / 移动（V）">
+        <svg><use href="#i-cursor"></use></svg><span>选择</span>
+      </button>
+      <button class="tool" data-tool="retext" title="改原文（R）：点一下原有文字直接改，自动遮盖旧字">
+        <svg><use href="#i-retext"></use></svg><span>改原文</span>
+      </button>
+      <button class="tool" data-tool="text" title="添加文字（T）">
+        <svg><use href="#i-text"></use></svg><span>文字</span>
+      </button>
+      <button class="tool" data-tool="whiteout" title="涂白遮盖（W）">
+        <svg><use href="#i-white"></use></svg><span>涂白</span>
+      </button>
+      <button class="tool" data-tool="highlight" title="高亮标注（H）">
+        <svg><use href="#i-hl"></use></svg><span>高亮</span>
+      </button>
+      <button class="tool" data-tool="image" title="插入图片 / 签名（I）">
+        <svg><use href="#i-image"></use></svg><span>图片</span>
+      </button>
+
+      <div class="sep"></div>
+
+      <button class="icon-btn" id="btnZoomOut" title="缩小"><svg><use href="#i-minus"></use></svg></button>
+      <span class="zoom-val" id="zoomVal">100%</span>
+      <button class="icon-btn" id="btnZoomIn" title="放大"><svg><use href="#i-plus"></use></svg></button>
+      <button class="btn btn-ghost btn-sm" id="btnFit">适应</button>
+
+      <div class="spacer"></div>
+
+      <button class="icon-btn" id="btnUndo" title="撤销 (Ctrl+Z)" disabled><svg><use href="#i-undo"></use></svg></button>
+      <button class="icon-btn" id="btnRedo" title="重做 (Ctrl+Shift+Z)" disabled><svg><use href="#i-redo"></use></svg></button>
+      <button class="btn btn-primary" id="btnOpen">
+        <svg class="ic-14"><use href="#i-open"></use></svg><span id="openLabel">打开 PDF</span>
+      </button>
+      <input type="file" id="fileInput" accept="application/pdf,.pdf" class="hidden" />
+      <input type="file" id="imgInput" accept="image/*" class="hidden" />
+    </div>
+
+    <!-- 编辑区 -->
+    <div class="editor-grid">
+      <!-- 左：预览 -->
+      <section class="card viewer">
+        <!-- 空态 -->
+        <div class="empty" id="emptyState">
+          <div class="empty-icon"><svg><use href="#i-doc"></use></svg></div>
+          <h2>上传 PDF，直接改</h2>
+          <p>拖拽文件到此处，或点击下方按钮选择。文件只在你本机浏览器里解析，不会上传到任何服务器。</p>
+          <button class="btn btn-primary" id="btnPick">
+            <svg class="ic-14"><use href="#i-open"></use></svg>选择 PDF 文件
+          </button>
+          <div class="feats">
+            <span class="tag tag-ghost">覆盖原文</span>
+            <span class="tag tag-ghost">加字 / 图片</span>
+            <span class="tag tag-ghost">删页 / 调序</span>
+            <span class="tag tag-ghost">导出新 PDF</span>
+          </div>
+        </div>
+
+        <!-- 工作区 -->
+        <div class="stage-wrap hidden" id="stageWrap">
+          <aside class="rail custom-scrollbar" id="rail"></aside>
+          <div class="stage custom-scrollbar" id="stage">
+            <div class="page-shell" id="pageShell">
+              <canvas id="pdfCanvas"></canvas>
+              <div class="overlay" id="overlay"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部页码条 -->
+        <div class="viewer-bar hidden" id="viewerBar">
+          <button class="icon-btn" id="btnPrev" title="上一页 (PageUp)"><svg><use href="#i-left"></use></svg></button>
+          <span class="pg-ind" id="pgInd">1 / 1</span>
+          <button class="icon-btn" id="btnNext" title="下一页 (PageDown)"><svg><use href="#i-right"></use></svg></button>
+          <div class="spacer"></div>
+          <span class="fs-11 c-weak" id="renderInfo"></span>
+        </div>
+
+        <div class="loading hidden" id="loading"><span class="spin"></span><span id="loadingText">解析中…</span></div>
+      </section>
+
+      <!-- 右：面板 -->
+      <div class="side custom-scrollbar">
+        <section class="card">
+          <div class="card-head">
+            <span>属性</span>
+            <span class="spacer"></span>
+            <span class="tag tag-ghost" id="propType">未选中</span>
+          </div>
+          <div class="card-body stack" style="gap:10px" id="propsBody"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><span>页面</span><span class="spacer"></span><span class="tag tag-ghost" id="delCount">共 0 页</span></div>
+          <div class="card-body stack" style="gap:8px">
+            <div class="seg">
+              <button class="btn btn-ghost btn-sm" data-act="pgPrev"><svg class="ic-14"><use href="#i-up"></use></svg>上移</button>
+              <button class="btn btn-ghost btn-sm" data-act="pgNext"><svg class="ic-14"><use href="#i-down"></use></svg>下移</button>
+              <button class="btn btn-rose btn-sm" data-act="pgDel"><svg class="ic-14"><use href="#i-trash"></use></svg>删除</button>
+              <button class="btn btn-ghost btn-sm" data-act="pgAdd"><svg class="ic-14"><use href="#i-plus-page"></use></svg>空白页</button>
+            </div>
+            <p class="hint" id="pgHint">删除的页面会标记为「已删除」，导出时自动跳过，右上角可撤销恢复。</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><span>导出</span><span class="spacer"></span><span class="tag" id="annoCount">0 处修改</span></div>
+          <div class="card-body stack" style="gap:9px">
+            <div class="field">
+              <label for="outName">文件名</label>
+              <input class="input" id="outName" value="edited.pdf" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="outMode">输出方式</label>
+              <select class="select" id="outMode">
+                <option value="vector">保留文字层（日常改显示）</option>
+                <option value="scrub">擦除原文字层（对外发文 / 脱敏）</option>
+                <option value="raster">整页图像（保真优先 / 体积大）</option>
+              </select>
+            </div>
+            <button class="btn btn-primary btn-block" data-act="export">
+              <svg class="ic-14"><use href="#i-download"></use></svg>导出修改后的 PDF
+            </button>
+            <button class="btn btn-ghost btn-block btn-sm" data-act="reset">放弃全部修改</button>
+            <p class="hint" id="exportHint"></p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-body" style="padding:11px 12px">
+            <details class="tips" style="border-top:none;padding-top:0">
+              <summary>快捷键与用法</summary>
+              <div class="kbd-list" style="margin-top:8px">
+                <div class="kbd-row"><kbd>V</kbd><kbd>R</kbd><kbd>T</kbd><kbd>W</kbd><kbd>H</kbd><span>切换 选择 / 改原文 / 文字 / 涂白 / 高亮</span></div>
+                <div class="kbd-row"><kbd>Del</kbd><span>删除选中元素</span></div>
+                <div class="kbd-row"><kbd>↑↓←→</kbd><span>微调位置（按住 Shift 加速）</span></div>
+                <div class="kbd-row"><kbd>Ctrl</kbd><kbd>Z</kbd><span>撤销 / 重做</span></div>
+                <div class="kbd-row"><kbd>双击</kbd><span>编辑已有文字</span></div>
+              </div>
+              <p class="hint" style="margin-top:8px">改原文：用「改原文」点一下页面上已有的字，字号、颜色、基线自动对齐，直接输入就行；改长了会自动缩一点字号，保证不挤出原来那行的位置。要连文本层一起删掉，导出时选「擦除原文字层」。</p>
+            </details>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      /* ═══════════════ 基础引用与常量 ═══════════════ */
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
+      const LIB = window.pdfjsLib;
+      const { PDFDocument, StandardFonts, rgb } = window.PDFLib || {};
+      if (LIB) {
+        LIB.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+      const LH = 1.45;                       // 行高倍数，屏幕与导出保持一致
+      const COLORS = ['#dc2626', '#0f172a', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#64748b'];
+      const THEME_KEY = 'pdf-editor-theme-v1';
+
+      const state = {
+        file: null, name: '', pdf: null,
+        pages: [],            // [{ id, srcIndex, deleted, blank? }]
+        annots: {},           // { pageId: [anno] }
+        cur: 0,
+        zoom: 'fit',          // 'fit' | number
+        tool: 'select',
+        sel: null,
+        vp: null,             // 当前视口
+        scale: 1,
+        loading: 0,
+        undo: [], redo: [],
+        defaults: { fontSize: 14, color: '#dc2626', bold: false },
+        pendingImagePoint: null,
+        editingId: null,
+        textCache: null,
+        thumbCache: {}
+      };
+
+      /* ═══════════════ 小工具 ═══════════════ */
+      function uid() { return 'a' + Math.random().toString(36).slice(2, 9); }
+      function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+      function isLatin(s) { return /^[\x09\x0a\x0d\x20-\x7e\xa0-\xff]*$/.test(s); }
+
+      let toastTimer = null;
+      function toast(msg, type) {
+        const wrap = $('#toastWrap');
+        wrap.innerHTML = '';
+        const el = document.createElement('div');
+        el.className = 'toast ' + (type || '');
+        el.textContent = msg;
+        wrap.appendChild(el);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { wrap.innerHTML = ''; }, (type === 'err' || type === 'warn') ? 4600 : 2200);
+      }
+
+      function setLoading(on, text) {
+        const el = $('#loading');
+        if (on) { $('#loadingText').textContent = text || '解析中…'; el.classList.remove('hidden'); }
+        else el.classList.add('hidden');
+      }
+
+      /* ═══════════════ 主题 ═══════════════ */
+      (function initTheme() {
+        const meta = $('#themeColorMeta');
+        function sync() {
+          const dark = document.documentElement.dataset.theme === 'dark';
+          if (meta) meta.content = dark ? '#111827' : '#ffffff';
+        }
+        sync();
+        $('#btnTheme').addEventListener('click', function () {
+          const dark = document.documentElement.dataset.theme === 'dark';
+          const next = dark ? 'light' : 'dark';
+          document.documentElement.classList.add('theme-swap');
+          document.documentElement.dataset.theme = next;
+          document.documentElement.style.colorScheme = next;
+          document.documentElement.style.background = next === 'dark' ? '#0b1220' : '#f8fafc';
+          try { localStorage.setItem(THEME_KEY, next); } catch (e) { }
+          sync();
+          setTimeout(() => document.documentElement.classList.remove('theme-swap'), 60);
+        });
+      })();
+
+      /* ═══════════════ 坐标换算 ═══════════════ */
+      function rectOf(a) {
+        if (a.type === 'text') return { x: a.x, y: a.y, w: a.w, h: a.h || a.fontSize * LH };
+        return { x: a.x, y: a.y, w: a.w, h: a.h };
+      }
+      // PDF 空间 → 屏幕 bbox（相对页面左上角）
+      function pdfToBBox(vp, r) {
+        const p1 = vp.convertToViewportPoint(r.x, r.y);
+        const p2 = vp.convertToViewportPoint(r.x + r.w, r.y + r.h);
+        return {
+          left: Math.min(p1[0], p2[0]), top: Math.min(p1[1], p2[1]),
+          w: Math.abs(p2[0] - p1[0]), h: Math.abs(p2[1] - p1[1])
+        };
+      }
+      function bboxToPdf(vp, left, top, w, h) {
+        const a = vp.convertToPdfPoint(left, top);
+        const b = vp.convertToPdfPoint(left + w, top + h);
+        return {
+          x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]),
+          w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1])
+        };
+      }
+      function localPoint(e) {
+        const r = $('#overlay').getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      // 用「屏幕 bbox」回写批注几何：任何页面旋转角下都不会跑偏
+      function setAnnoBox(a, b) {
+        const r = bboxToPdf(state.vp, b.left, b.top, b.w, b.h);
+        a.x = r.x; a.y = r.y; a.w = r.w; a.h = r.h;
+      }
+      // 文字高度由实际排版决定，顶边固定后回写 PDF 空间
+      function syncTextHeight(a) {
+        const el = annoEl(a.id);
+        if (!el) return;
+        const hPx = el.getBoundingClientRect().height;
+        if (!(hPx > 0)) return;
+        const b = pdfToBBox(state.vp, rectOf(a));
+        setAnnoBox(a, { left: b.left, top: b.top, w: b.w, h: hPx });
+      }
+
+      /* ═══════════════ PDF 载入 ═══════════════ */
+      async function openFile(file) {
+        if (!file) return;
+        if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+          toast('只支持 PDF 文件', 'err'); return;
+        }
+        if (!LIB) { toast('解析库未加载，请检查网络后刷新', 'err'); return; }
+
+        setLoading(true, '解析 PDF…');
+        try {
+          const buf = await file.arrayBuffer();
+          const doc = await LIB.getDocument({ data: new Uint8Array(buf) }).promise;
+          state.pdf = doc;
+          state.file = file;
+          state.name = file.name;
+          state.pages = [];
+          for (let i = 0; i < doc.numPages; i++) {
+            state.pages.push({ id: 'p' + i + '_' + uid(), srcIndex: i, deleted: false });
+          }
+          state.annots = {};
+          state.cur = 0;
+          state.sel = null;
+          state.undo = [];
+          state.redo = [];
+          state.thumbCache = {};
+          state.zoom = 'fit';
+
+          $('#emptyState').classList.add('hidden');
+          $('#stageWrap').classList.remove('hidden');
+          $('#viewerBar').classList.remove('hidden');
+          $('#fileChip').classList.remove('hidden');
+          $('#fileChip').textContent = file.name;
+          $('#fileChip').title = file.name;
+          $('#openLabel').textContent = '换个文件';
+          $('#outName').value = file.name.replace(/\.pdf$/i, '') + '-edited.pdf';
+
+          await buildThumbs();
+          await renderCurrent();
+          updateUI();
+          toast('已载入 ' + doc.numPages + ' 页', 'ok');
+        } catch (err) {
+          console.error(err);
+          const msg = String(err && err.message || '');
+          if (/password/i.test(msg)) toast('这个 PDF 有密码保护，暂不支持', 'err');
+          else toast('解析失败：文件可能已损坏或加密', 'err');
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      /* ═══════════════ 缩略图 ═══════════════ */
+      async function ensureThumb(pageInfo) {
+        if (state.thumbCache[pageInfo.id]) return state.thumbCache[pageInfo.id];
+        if (pageInfo.blank) return 'blank';
+        const page = await state.pdf.getPage(pageInfo.srcIndex + 1);
+        const base = page.getViewport({ scale: 1 });
+        const scale = 108 / base.width;
+        const vp = page.getViewport({ scale: scale });
+        const c = document.createElement('canvas');
+        c.width = Math.round(vp.width);
+        c.height = Math.round(vp.height);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        const url = c.toDataURL('image/jpeg', 0.72);
+        state.thumbCache[pageInfo.id] = url;
+        return url;
+      }
+
+      async function buildThumbs() {
+        const rail = $('#rail');
+        rail.innerHTML = '';
+        for (let i = 0; i < state.pages.length; i++) {
+          const p = state.pages[i];
+          const b = document.createElement('button');
+          b.className = 'thumb' + (i === state.cur ? ' active' : '') + (p.deleted ? ' deleted' : '');
+          b.dataset.idx = String(i);
+          b.title = p.blank ? '空白页' : '第 ' + (i + 1) + ' 页';
+          b.innerHTML = '<div class="thumb-ph"></div><span class="thumb-num">' + (i + 1) + '</span>';
+          rail.appendChild(b);
+        }
+        rail.querySelectorAll('.thumb').forEach((el) => {
+          el.addEventListener('click', () => gotoPage(Number(el.dataset.idx)));
+        });
+        await fillThumbs();
+      }
+
+      async function fillThumbs() {
+        for (let i = 0; i < state.pages.length; i++) {
+          const p = state.pages[i];
+          const el = $('#rail .thumb[data-idx="' + i + '"]');
+          if (!el) continue;
+          if (p.deleted) { el.classList.add('deleted'); }
+          if ((state.annots[p.id] || []).length) el.classList.add('has-anno');
+          else el.classList.remove('has-anno');
+          if (el.querySelector('img')) continue;
+          if (p.blank) {
+            const ph = el.querySelector('.thumb-ph');
+            if (ph) ph.outerHTML = '<div style="width:100%;aspect-ratio:1/1.414;background:#fff"></div>';
+            continue;
+          }
+          try {
+            const url = await ensureThumb(p);
+            if (url === 'blank') continue;
+            const ph = el.querySelector('.thumb-ph');
+            if (ph && el.isConnected) {
+              const img = document.createElement('img');
+              img.src = url;
+              img.alt = '';
+              ph.replaceWith(img);
+            }
+          } catch (e) { /* 单页失败不影响整体 */ }
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+
+      function syncThumbState() {
+        $$('#rail .thumb').forEach((el, i) => {
+          el.classList.toggle('active', i === state.cur);
+          const p = state.pages[i];
+          el.classList.toggle('deleted', !!(p && p.deleted));
+          el.classList.toggle('has-anno', !!(p && (state.annots[p.id] || []).length));
+        });
+      }
+
+      /* ═══════════════ 渲染当前页 ═══════════════ */
+      let renderTask = null;
+      let renderToken = 0;
+
+      async function renderCurrent() {
+        if (!state.pdf) return;
+        const info = state.pages[state.cur];
+        if (!info) return;
+        const token = ++renderToken;
+
+        const stage = $('#stage');
+        const shell = $('#pageShell');
+        const canvas = $('#pdfCanvas');
+        const ov = $('#overlay');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        let vp;
+        if (info.blank) {
+          const s = state.zoom === 'fit' ? fitScale(info.blank.w, info.blank.h) : state.zoom;
+          vp = makeBlankViewport(info.blank.w, info.blank.h, s);
+        } else {
+          const page = await state.pdf.getPage(info.srcIndex + 1);
+          if (token !== renderToken) return;
+          const base = page.getViewport({ scale: 1 });
+          let scale;
+          if (state.zoom === 'fit') {
+            scale = Math.min((stage.clientWidth - 40) / base.width, (stage.clientHeight - 40) / base.height);
+          } else {
+            scale = state.zoom;
+          }
+          scale = clamp(scale, 0.12, 5);
+          vp = page.getViewport({ scale: scale });
+
+          canvas.width = Math.round(vp.width * dpr);
+          canvas.height = Math.round(vp.height * dpr);
+          canvas.style.width = vp.width + 'px';
+          canvas.style.height = vp.height + 'px';
+          shell.style.width = vp.width + 'px';
+          shell.style.height = vp.height + 'px';
+
+          if (renderTask) { try { renderTask.cancel(); } catch (e) { } renderTask = null; }
+          const ctx = canvas.getContext('2d');
+          ctx.save();
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.restore();
+          renderTask = page.render({
+            canvasContext: ctx, viewport: vp,
+            transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
+          });
+          try { await renderTask.promise; } catch (e) { if (e && e.name !== 'RenderingCancelledException') console.warn(e); }
+          renderTask = null;
+          if (token !== renderToken) return;
+        }
+
+        state.vp = vp;
+        state.scale = vp.scale || (vp.width / (info.blank ? info.blank.w : vp.width));
+        if (info.blank) {
+          const w = vp.width, h = vp.height;
+          canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+          canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+          shell.style.width = w + 'px'; shell.style.height = h + 'px';
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        renderAnnots();
+        syncThumbState();
+        updateUI();
+
+        // 后台预取文本层：点「改原文」时不用等首次解析
+        if (!info.blank) getPageTextItems().catch(function () { });
+      }
+
+      function fitScale(w, h) {
+        const stage = $('#stage');
+        return clamp(Math.min((stage.clientWidth - 40) / w, (stage.clientHeight - 40) / h), 0.12, 5);
+      }
+
+      function makeBlankViewport(w, h, scale) {
+        // 空白页没有 pdf.js viewport，按同一套坐标语义造一个
+        return {
+          width: w * scale, height: h * scale, scale: scale,
+          convertToViewportPoint: function (x, y) { return [x * scale, (h - y) * scale]; },
+          convertToPdfPoint: function (x, y) { return [x / scale, h - y / scale]; }
+        };
+      }
+
+      /* ═══════════════ 批注渲染 ═══════════════ */
+      function currentAnnots() {
+        const p = state.pages[state.cur];
+        if (!p) return [];
+        if (!state.annots[p.id]) state.annots[p.id] = [];
+        return state.annots[p.id];
+      }
+
+      function findAnno(id) {
+        const list = currentAnnots();
+        for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return null;
+      }
+      function selectedAnno() { return state.sel ? findAnno(state.sel) : null; }
+      function annoEl(id) { return $('#overlay .anno[data-id="' + id + '"]'); }
+
+      /* 白块范围：宽度锁在原文那一行的宽度（拉宽文字框不会误盖右侧内容），
+         高度则跟着文字框走 —— 改长了换行时，新行下面也要有白底 */
+      function shieldRect(a) {
+        const sb = a.shieldBox;
+        const tb = rectOf(a);
+        const y1 = Math.max(sb.y + sb.h, tb.y + tb.h);
+        let y0 = Math.min(sb.y, tb.y);
+        if (typeof a.shieldFloor === 'number') y0 = Math.max(y0, a.shieldFloor);
+        return { x: sb.x, y: y0, w: sb.w, h: Math.max(2, y1 - y0) };
+      }
+
+      function renderAnnots() {
+        const ov = $('#overlay');
+        if (!state.vp) return;
+        ov.innerHTML = '';
+        const list = currentAnnots();
+        list.forEach((a) => {
+          // 贴合原文的文字批注：先垫一块白，盖住被替换的旧字
+          if (a.type === 'text' && a.shield && a.shieldBox) {
+            const sb = pdfToBBox(state.vp, shieldRect(a));
+            const sh = document.createElement('div');
+            sh.className = 'anno-shield';
+            sh.dataset.shieldFor = a.id;
+            sh.style.left = sb.left + 'px';
+            sh.style.top = sb.top + 'px';
+            sh.style.width = Math.max(2, sb.w) + 'px';
+            sh.style.height = Math.max(2, sb.h) + 'px';
+            sh.style.background = annoBg(a);
+            ov.appendChild(sh);
+          }
+          const el = buildAnnoEl(a);
+          if (el) ov.appendChild(el);
+        });
+        // 文本高度由实际排版决定，渲染后回写，导出时才能对得上
+        list.forEach((a) => {
+          if (a.type === 'text') syncTextHeight(a);
+        });
+        ov.className = 'overlay' + (
+          state.tool === 'text' ? ' tool-text'
+            : state.tool === 'retext' ? ' tool-retext'
+              : state.tool === 'image' ? ' tool-image'
+                : (state.tool === 'whiteout' || state.tool === 'highlight') ? ' tool-draw' : ''
+        );
+      }
+
+      function buildAnnoEl(a) {
+        const b = pdfToBBox(state.vp, rectOf(a));
+        const el = document.createElement('div');
+        el.className = 'anno ' + a.type;
+        el.dataset.id = a.id;
+        el.style.left = b.left + 'px';
+        el.style.top = b.top + 'px';
+        el.style.width = Math.max(4, b.w) + 'px';
+
+        if (a.type === 'text') {
+          el.style.fontSize = (a.fontSize * state.scale) + 'px';
+          el.style.lineHeight = String(LH);
+          el.style.color = a.color;
+          el.style.fontWeight = a.bold ? '700' : '400';
+          el.textContent = a.text || '';
+          if (!a.text) el.dataset.empty = '1';
+        } else if (a.type === 'image') {
+          el.style.height = Math.max(4, b.h) + 'px';
+          const img = document.createElement('img');
+          img.src = a.src;
+          img.alt = '';
+          el.appendChild(img);
+        } else {
+          el.style.height = Math.max(4, b.h) + 'px';
+          if (a.type === 'white') el.style.background = annoBg(a);
+        }
+
+        if (state.sel === a.id) {
+          el.classList.add('selected');
+          if (state.editingId !== a.id) {
+            const hd = document.createElement('div');
+            hd.className = 'handle';
+            el.appendChild(hd);
+          }
+        }
+        return el;
+      }
+
+      /* ═══════════════ 历史记录 ═══════════════ */
+      function snapshot() {
+        return JSON.stringify({
+          pages: state.pages.map((p) => ({ id: p.id, srcIndex: p.srcIndex, deleted: p.deleted, blank: p.blank })),
+          annots: state.annots
+        });
+      }
+      function pushHistory(before) {
+        state.undo.push(before);
+        if (state.undo.length > 80) state.undo.shift();
+        state.redo.length = 0;
+        updateUI();
+      }
+      async function restore(snap) {
+        const data = JSON.parse(snap);
+        state.pages = data.pages;
+        state.annots = data.annots;
+        state.sel = null;
+        if (state.cur >= state.pages.length) state.cur = Math.max(0, state.pages.length - 1);
+        await renderCurrent();
+        await refreshRail();
+        updateUI();
+      }
+      async function doUndo() {
+        if (!state.undo.length) return;
+        const now = snapshot();
+        const s = state.undo.pop();
+        state.redo.push(now);
+        await restore(s);
+      }
+      async function doRedo() {
+        if (!state.redo.length) return;
+        const now = snapshot();
+        const s = state.redo.pop();
+        state.undo.push(now);
+        await restore(s);
+      }
+      async function refreshRail() {
+        const rail = $('#rail');
+        // 重建结构（页序可能变了），已有缓存图直接复用
+        const cur = state.cur;
+        rail.innerHTML = '';
+        state.pages.forEach((p, i) => {
+          const b = document.createElement('button');
+          b.className = 'thumb' + (i === cur ? ' active' : '') + (p.deleted ? ' deleted' : '');
+          b.dataset.idx = String(i);
+          b.title = p.blank ? '空白页' : '第 ' + (i + 1) + ' 页';
+          const url = state.thumbCache[p.id];
+          b.innerHTML = (url && url !== 'blank'
+            ? '<img src="' + url + '" alt="">'
+            : '<div style="width:100%;aspect-ratio:1/1.414;background:#fff"></div>')
+            + '<span class="thumb-num">' + (i + 1) + '</span>';
+          b.addEventListener('click', () => gotoPage(i));
+          rail.appendChild(b);
+        });
+        syncThumbState();
+      }
+
+      /* ═══════════════ 页面切换 ═══════════════ */
+      async function gotoPage(i) {
+        if (!state.pages.length) return;
+        purgeEmptyText();
+        state.cur = clamp(i, 0, state.pages.length - 1);
+        state.sel = null;
+        await renderCurrent();
+        const rail = $('#rail');
+        const act = rail.querySelector('.thumb.active');
+        if (act) act.scrollIntoView({ block: 'nearest' });
+      }
+
+      /* ═══════════════ 工具与创建 ═══════════════ */
+      function setTool(t) {
+        purgeEmptyText();
+        state.tool = t;
+        if (t !== 'select') state.sel = null;
+        $$('.tool').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
+        renderAnnots();
+        updateUI();
+      }
+
+      function select(id) {
+        state.sel = id;
+        renderAnnots();
+        updateUI();
+      }
+
+      function addAnno(a) {
+        const before = snapshot();
+        currentAnnots().push(a);
+        state.sel = a.id;
+        renderAnnots();
+        pushHistory(before);
+        updateUI();
+        return a;
+      }
+
+      // 清掉「点了文字工具却没输入」的空文本，避免留下看不见的空节点
+      function purgeEmptyText() {
+        Object.keys(state.annots).forEach(function (k) {
+          const list = state.annots[k];
+          if (!list) return;
+          for (let i = list.length - 1; i >= 0; i--) {
+            const a = list[i];
+            if (a.type === 'text' && !String(a.text || '').trim() && a.id !== state.editingId) {
+              list.splice(i, 1);
+              if (state.sel === a.id) state.sel = null;
+            }
+          }
+        });
+      }
+
+      function deleteSelected() {
+        const a = selectedAnno();
+        if (!a) return;
+        const before = snapshot();
+        const list = currentAnnots();
+        const i = list.indexOf(a);
+        if (i >= 0) list.splice(i, 1);
+        state.sel = null;
+        renderAnnots();
+        syncThumbState();
+        pushHistory(before);
+        updateUI();
+      }
+
+      /* ═══════════════ 改原文：点一下已排好的文字直接替换 ═══════════════ */
+      async function getPageTextItems() {
+        const info = state.pages[state.cur];
+        if (!info || info.blank || !state.pdf) return [];
+        if (state.textCache && state.textCache.key === info.id) return state.textCache.items;
+        const jsPage = await state.pdf.getPage(info.srcIndex + 1);
+        const vp = jsPage.getViewport({ scale: 1 });
+        const tc = await jsPage.getTextContent();
+        const items = [];
+        tc.items.forEach(function (it) {
+          const str = String(it.str || '');
+          if (!str.trim() || !it.width) return;
+          const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
+          const fs = Math.hypot(it.transform[2], it.transform[3]) || Math.abs(it.transform[0]) || 12;
+          const h = it.height || fs;
+          const baseY = vp.height - tx[5];
+          items.push({
+            str: str,
+            fontSize: Math.max(6, Math.round(fs * 2) / 2),
+            x0: tx[4],
+            x1: tx[4] + it.width,
+            y0: baseY - h * 0.22,
+            y1: baseY + h * 0.78,
+            baseY: baseY,
+            bold: isBoldFont(jsPage, it.fontName)
+          });
+        });
+        state.textCache = { key: info.id, items: items };
+        return items;
+      }
+
+      function isBoldFont(jsPage, fontName) {
+        try {
+          if (!jsPage.commonObjs.has(fontName)) return false;
+          const f = jsPage.commonObjs.get(fontName);
+          const nm = String((f && (f.name || f.fallbackName)) || '');
+          return /bold|black|heavy|semibold|demi/i.test(nm);
+        } catch (e) { return false; }
+      }
+
+      /* 点在文字行附近就算命中，同一行优先；垂直偏离超过 3pt 不算 */
+      function hitTextItem(items, pt) {
+        let best = null, bestScore = Infinity;
+        items.forEach(function (it) {
+          const dy = pt[1] < it.y0 ? it.y0 - pt[1] : (pt[1] > it.y1 ? pt[1] - it.y1 : 0);
+          if (dy > 3) return;
+          const dx = pt[0] < it.x0 ? it.x0 - pt[0] : (pt[0] > it.x1 ? pt[0] - it.x1 : 0);
+          const score = dx + dy * 4;
+          if (score < bestScore) { bestScore = score; best = it; }
+        });
+        return bestScore <= 60 ? best : null;
+      }
+
+      function hex2(v) { return Math.round(v).toString(16).padStart(2, '0'); }
+      function rgbToHex(r, g, b) { return '#' + hex2(r) + hex2(g) + hex2(b); }
+      function hexToRgb01(hex) {
+        const h = String(hex || '#ffffff').replace('#', '');
+        return {
+          r: (parseInt(h.slice(0, 2), 16) || 0) / 255,
+          g: (parseInt(h.slice(2, 4), 16) || 0) / 255,
+          b: (parseInt(h.slice(4, 6), 16) || 0) / 255
+        };
+      }
+      function luminance(r, g, b) { return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }
+
+      /* 画布上一块 pdf 矩形的像素直方图。每通道量化到 8 档，抗掉抗锯齿造成的近似色 */
+      function regionHistogram(boxPdf, padPt) {
+        const c = $('#pdfCanvas');
+        if (!c || !state.vp) return null;
+        const pad = padPt || 0;
+        const b = pdfToBBox(state.vp, {
+          x: boxPdf.x - pad, y: boxPdf.y - pad,
+          w: boxPdf.w + pad * 2, h: boxPdf.h + pad * 2
+        });
+        const kx = c.width / (c.clientWidth || c.width);
+        const ky = c.height / (c.clientHeight || c.height);
+        const x0 = Math.max(0, Math.floor(b.left * kx));
+        const y0 = Math.max(0, Math.floor(b.top * ky));
+        const w = Math.min(c.width - x0, Math.ceil(b.w * kx));
+        const h = Math.min(c.height - y0, Math.ceil(b.h * ky));
+        if (w < 2 || h < 2) return null;
+        let data;
+        try {
+          data = c.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, w, h).data;
+        } catch (e) { return null; }
+        const map = new Map();
+        let total = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 12) continue;
+          const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+          let e = map.get(key);
+          if (!e) { e = { n: 0, r: 0, g: 0, b: 0 }; map.set(key, e); }
+          e.n++; e.r += data[i]; e.g += data[i + 1]; e.b += data[i + 2];
+          total++;
+        }
+        if (!total) return null;
+        return { map: map, total: total, data: data };
+      }
+
+      function dominantColor(hist) {
+        let best = null;
+        hist.map.forEach(function (e) { if (!best || e.n > best.n) best = e; });
+        if (!best) return null;
+        const r = best.r / best.n, g = best.g / best.n, b = best.b / best.n;
+        return { hex: rgbToHex(r, g, b), n: best.n, total: hist.total, lum: luminance(r, g, b) };
+      }
+
+      /* 一行字的「文字色 + 背景色」。背景取区域主色（文字背景有色时就是那个颜色，
+         再用它当遮盖底色，才不会留白块）；文字色取离背景最远的墨色极值 ——
+         亮底找更暗的、暗底找更亮的，深底白字和细笔画黑字都能取准 */
+      function sampleTextStyle(boxPdf) {
+        const hist = regionHistogram(boxPdf, 1.2);
+        if (!hist) return null;
+        const bg = dominantColor(hist);
+        if (!bg) return null;
+
+        // 框内主色可能被「字」抢走（白字最多时主色会变成白）。用框外一圈的颜色当先验：
+        // 框内有和它接近的一档，就认这一档当底色
+        let bgColor = bg.hex;
+        const ring = ringVotes(boxPdf);
+        if (ring.mean) {
+          // 把「接近框外那一圈颜色」的档累加起来再取均值：渐变底不会有单档占多数，
+          // 但邻近的若干档加起来就是底色区域
+          let acc = 0, ar = 0, ag = 0, ab = 0;
+          hist.map.forEach(function (e) {
+            if (colorDist(rgbToHex(e.r / e.n, e.g / e.n, e.b / e.n), ring.mean) > 22) return;
+            acc += e.n; ar += e.r; ag += e.g; ab += e.b;
+          });
+          if (acc / hist.total >= 0.15) bgColor = rgbToHex(ar / acc, ag / acc, ab / acc);
+        }
+        const bgRgb = hexToRgb01(bgColor);
+        const bgL = luminance(bgRgb.r * 255, bgRgb.g * 255, bgRgb.b * 255);
+
+        const d = hist.data;
+        const darker = bgL > 0.5;      // 亮底就往暗的方向找墨色
+        let extreme = null;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 12) continue;
+          const l = luminance(d[i], d[i + 1], d[i + 2]);
+          if (Math.abs(l - bgL) < 0.22) continue;
+          if (extreme === null || (darker ? l < extreme : l > extreme)) extreme = l;
+        }
+        let fg = null;
+        if (extreme !== null) {
+          let r = 0, g = 0, b = 0, n = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 12) continue;
+            const l = luminance(d[i], d[i + 1], d[i + 2]);
+            if (Math.abs(l - bgL) < 0.22) continue;
+            if (Math.abs(l - extreme) > 0.1) continue;
+            r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+          }
+          // 墨色像素太少（这行几乎全是背景）就交给默认色
+          if (n >= 3) fg = rgbToHex(r / n, g / n, b / n);
+        }
+
+        // 「背景是否纯色」只在非墨色像素里看：字本身的墨色当然跟底色不同，
+        // 但同一块纯色底即便被字占掉一半，剩下的像素也该集中在同一档
+        let bgLike = 0, topN = 0;
+        hist.map.forEach(function (e) {
+          const l = luminance(e.r / e.n, e.g / e.n, e.b / e.n);
+          if (Math.abs(l - bgL) > 0.18) return;
+          bgLike += e.n;
+          if (e.n > topN) topN = e.n;
+        });
+        return {
+          bg: bgColor,
+          fg: fg,
+          uniform: !bgLike || topN / bgLike >= 0.8
+        };
+      }
+
+      /* 涂白块手动取底色：取矩形四周一圈（不含块内被盖的字）的主色 */
+      function sampleSurroundBg(rectPdf) {
+        const votes = ringVotes(rectPdf);
+        let best = null, n = 0;
+        Object.keys(votes.map).forEach(function (k) { if (votes.map[k] > n) { n = votes.map[k]; best = k; } });
+        return best;
+      }
+
+      /* 沿矩形外侧一圈取样，返回各颜色票数与总票数。
+         框内是字，框外才是背景 —— 这个先验能避免把「白字」当成白底 */
+      function ringVotes(rectPdf) {
+        const pad = 3;
+        const probes = [
+          { x: rectPdf.x, y: rectPdf.y + rectPdf.h + 1.2, w: rectPdf.w, h: pad },
+          { x: rectPdf.x, y: rectPdf.y - pad - 1.2, w: rectPdf.w, h: pad },
+          { x: rectPdf.x - pad - 1.2, y: rectPdf.y, w: pad, h: rectPdf.h },
+          { x: rectPdf.x + rectPdf.w + 1.2, y: rectPdf.y, w: pad, h: rectPdf.h }
+        ];
+        const map = {};
+        let total = 0, sr = 0, sg = 0, sb = 0;
+        probes.forEach(function (p) {
+          const hist = regionHistogram(p, 0);
+          const c = hist ? dominantColor(hist) : null;
+          if (!c) return;
+          const rgb1 = hexToRgb01(c.hex);
+          map[c.hex] = (map[c.hex] || 0) + c.n;
+          total += c.n;
+          sr += rgb1.r * 255 * c.n;
+          sg += rgb1.g * 255 * c.n;
+          sb += rgb1.b * 255 * c.n;
+        });
+        // 渐变底色下四个探针各取到不同一档，用加权均值当先验才稳
+        const mean = total ? rgbToHex(sr / total, sg / total, sb / total) : null;
+        return { map: map, total: total, mean: mean };
+      }
+
+      function colorDist(a, b) {
+        const x = hexToRgb01(a), y = hexToRgb01(b);
+        return Math.max(Math.abs(x.r - y.r), Math.abs(x.g - y.g), Math.abs(x.b - y.b)) * 255;
+      }
+
+      /* 遮盖块的填充：涂白块用 a.fill，改原文的贴合块用 a.shieldColor */
+      function annoBg(a) {
+        if (!a) return '#ffffff';
+        return (a.type === 'white' ? a.fill : a.shieldColor) || '#ffffff';
+      }
+      function setAnnoBg(a, color) {
+        if (!a || !color) return;
+        if (a.type === 'white') a.fill = color;
+        else a.shieldColor = color;
+      }
+
+      /* 内容比白块宽时按比例缩字号：宁可字小一点，也不许挤出白块压到下一行 */
+      function fitShieldText(a) {
+        if (!a.shield || !a.text || a.w < 4) return false;
+        if (/\n/.test(a.text)) return false;
+        const mc = measureCtx();
+        mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + FONT_STACK;
+        const w = mc.measureText(a.text).width;
+        if (w <= a.w * 0.97) return false;
+        const fs = Math.max(5, Math.round(a.fontSize * ((a.w * 0.97) / w) * 10) / 10);
+        if (fs >= a.fontSize - 0.05) return false;
+        a.fontSize = fs;
+        if (typeof a.baseY === 'number') {
+          a.h = fs * LH;
+          a.y = a.baseY - fs * 0.5;   // 顶边重算，基线仍压在原来的基线上
+        }
+        return true;
+      }
+
+      async function retextAt(pt) {
+        const info = state.pages[state.cur];
+        if (!info || info.blank) { toast('空白页没有可改的原文', 'err'); return; }
+        const pdfPt = state.vp.convertToPdfPoint(pt.x, pt.y);
+        let items = [];
+        try {
+          items = await getPageTextItems();
+        } catch (e) {
+          toast('读取页面文字失败', 'err');
+          return;
+        }
+        const it = hitTextItem(items, pdfPt);
+        if (!it) {
+          toast('这里没有已排好的文字；要新写一段请用「文字」工具', 'warn');
+          return;
+        }
+        // 同一处已经有贴合批注：直接接着改，不重复生成白块
+        const exist = currentAnnots().find(function (a) {
+          return a.type === 'text' && a.shieldBox
+            && Math.abs(a.shieldBox.x - (it.x0 - 1.2)) < 2.5
+            && Math.abs(a.shieldBox.y - (it.y0 - 0.8)) < 2.5;
+        });
+        if (exist) {
+          select(exist.id);
+          editTextEl(exist, annoEl(exist.id), false, true);
+          return;
+        }
+        const fs = it.fontSize;
+        const style = sampleTextStyle({ x: it.x0, y: it.y0, w: it.x1 - it.x0, h: it.y1 - it.y0 });
+        const color = (style && style.fg) || state.defaults.color;
+        // 背景有色（色块标题、表格表头、标签底色）时，遮盖块要用采到的背景色，否则会留一块白
+        const shieldColor = (style && style.bg) || '#ffffff';
+        const sbW = (it.x1 - it.x0) + 2.4;
+        // 白块向下扩展的底线：下一行正文的顶边。改长了换行也不会把下面的字压掉
+        let floor = null;
+        items.forEach(function (o) {
+          if (o === it) return;
+          if (o.y1 >= it.y0 - 0.5) return;
+          if (o.x1 <= it.x0 + 1 || o.x0 >= it.x1 - 1) return;
+          const top = o.y1 + 1.5;
+          if (floor === null || top > floor) floor = top;
+        });
+        const a = {
+          id: uid(), type: 'text',
+          x: it.x0 - 0.5,
+          // 导出时基线 = 顶边 - 0.95·字号，反推顶边才能让新字正好压在原来的基线上
+          y: it.baseY - fs * 0.5,
+          w: Math.max(24, sbW - 2),
+          h: fs * LH,
+          text: it.str,
+          fontSize: fs,
+          color: color,
+          bold: it.bold,
+          baseY: it.baseY,
+          shield: true,
+          shieldColor: shieldColor,
+          shieldFloor: floor === null ? undefined : floor,
+          shieldBox: {
+            x: it.x0 - 1.2,
+            y: it.y0 - 0.8,
+            w: sbW,
+            h: (it.y1 - it.y0) + 1.6
+          }
+        };
+        fitShieldText(a);
+        // 记住原始状态：改完若与原文完全一致，就当作没改过
+        a.srcText = a.text;
+        a.srcFontSize = a.fontSize;
+        a.srcColor = a.color;
+        a.srcBold = a.bold;
+        a.srcShieldColor = a.shieldColor;
+        addAnno(a);
+        a._histIdx = state.undo.length;
+        const el = annoEl(a.id);
+        if (el) editTextEl(a, el, true, true);
+        toast(style && !style.uniform
+          ? '这行字的背景不是纯色，遮盖块已用采样色，导出后请放大核对；可在右侧改「遮盖底色」'
+          : '直接改这段字：回车换行，Esc 或点空白处完成', style && !style.uniform ? 'warn' : 'ok');
+      }
+
+      function startTextAt(pt) {
+        const scale = state.scale;
+        const fs = state.defaults.fontSize;
+        const maxW = Math.max(60, state.vp.width - pt.x - 8);
+        const wPx = Math.min(200 * scale, maxW);
+        const hPx = fs * LH * scale;
+        const r = bboxToPdf(state.vp, pt.x, pt.y, wPx, hPx);
+        const a = {
+          id: uid(), type: 'text', x: r.x, y: r.y, w: r.w, h: r.h,
+          text: '', fontSize: fs, color: state.defaults.color, bold: state.defaults.bold
+        };
+        addAnno(a);
+        const el = annoEl(a.id);
+        if (el) editTextEl(a, el, true);
+      }
+
+      function editTextEl(a, el, isNew, selectAll) {
+        if (!el) return;
+        // 编辑前的状态：input 事件会持续改写 a.text，撤销点只能在这里拍
+        const histBase = snapshot();
+        a._editing = true;
+        state.editingId = a.id;
+        el.dataset.editing = '1';
+        el.contentEditable = 'true';
+        el.classList.add('selected');
+        const hd = el.querySelector('.handle');
+        if (hd) hd.remove();
+        el.focus();
+        try {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          if (!selectAll) r.collapse(false);
+          const s = window.getSelection();
+          s.removeAllRanges();
+          s.addRange(r);
+        } catch (e) { }
+
+        const finish = () => {
+          a._editing = false;
+          state.editingId = null;
+          delete el.dataset.editing;
+          el.contentEditable = 'false';
+          el.removeEventListener('blur', finish);
+          const txt = (el.innerText || '').replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+          a.text = txt;
+          el.dataset.empty = txt ? '0' : '1';
+          // 清空，或者对着原文点了一下没做任何改动：都不留痕迹
+          const untouched = a.shield && typeof a.srcText === 'string'
+            && txt === a.srcText && a.fontSize === a.srcFontSize
+            && a.color === a.srcColor && !!a.bold === !!a.srcBold
+            && a.shieldColor === a.srcShieldColor;
+          if (!txt.trim() || untouched) {
+            const list = currentAnnots();
+            const i = list.indexOf(a);
+            if (i >= 0) list.splice(i, 1);
+            state.sel = null;
+            if (untouched && state.undo.length === a._histIdx) {
+              // 连 addAnno 那一步一起抹掉，避免撤销时出现「按了没反应」的空步骤
+              state.undo.pop();
+              state.redo.length = 0;
+            } else {
+              pushHistory(histBase);
+            }
+            renderAnnots();
+            syncThumbState();
+            updateUI();
+            return;
+          }
+          if (fitShieldText(a)) renderAnnots();
+          syncTextHeight(a);
+          renderAnnots();
+          syncThumbState();
+          pushHistory(histBase);
+          updateUI();
+        };
+        el.addEventListener('blur', finish);
+        el.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') { e.preventDefault(); el.blur(); }
+        });
+        el.addEventListener('paste', (e) => {
+          e.preventDefault();
+          const t = (e.clipboardData || window.clipboardData).getData('text/plain');
+          document.execCommand('insertText', false, t);
+        });
+        el.addEventListener('input', () => {
+          const t = (el.innerText || '').replace(/\u00a0/g, ' ');
+          a.text = t;
+          el.dataset.empty = t.trim() ? '0' : '1';
+        }, { once: false });
+      }
+
+      /* ═══════════════ 指针交互 ═══════════════ */
+      (function bindOverlay() {
+        const ov = $('#overlay');
+
+        ov.addEventListener('pointerdown', function (e) {
+          if (!state.pdf) return;
+          const target = e.target.closest ? e.target.closest('.anno') : null;
+
+          if (target) {
+            const a = findAnno(target.dataset.id);
+            if (a && target.dataset.editing !== '1') {
+              // 选择工具：选中 + 拖动 / 缩放
+              if (state.tool === 'select') {
+                e.preventDefault();
+                const isHandle = e.target.classList.contains('handle');
+                select(a.id);
+                // 选中态会重建元素，重新取一次，避免拖的是已脱离文档的旧节点
+                const live = annoEl(a.id) || target;
+                if (isHandle) startResize(e, a, live);
+                else startMove(e, a, live);
+                return;
+              }
+              // 文字 / 改原文工具点在已有文字上：接着改这段字
+              if ((state.tool === 'text' || state.tool === 'retext') && a.type === 'text') {
+                e.preventDefault();
+                select(a.id);
+                editTextEl(a, annoEl(a.id) || target, false);
+                return;
+              }
+              // 其余情况（涂白块 / 高亮块 / 图片上再落字或再画）：让当前工具生效
+            }
+          }
+
+          if (state.tool === 'select') { select(null); return; }
+
+          if (state.tool === 'text') {
+            e.preventDefault();
+            startTextAt(localPoint(e));
+            return;
+          }
+          if (state.tool === 'retext') {
+            e.preventDefault();
+            retextAt(localPoint(e));
+            return;
+          }
+          if (state.tool === 'image') {
+            e.preventDefault();
+            state.pendingImagePoint = localPoint(e);
+            $('#imgInput').click();
+            return;
+          }
+          // 涂白 / 高亮：拖出矩形
+          e.preventDefault();
+          startRectCreate(e);
+        });
+
+        ov.addEventListener('dblclick', function (e) {
+          const target = e.target.closest ? e.target.closest('.anno') : null;
+          if (!target) return;
+          const a = findAnno(target.dataset.id);
+          if (a && a.type === 'text' && state.tool === 'select') {
+            select(a.id);
+            editTextEl(a, annoEl(a.id), false);
+          }
+        });
+      })();
+
+      function startMove(e, a, el) {
+        const startPt = localPoint(e);
+        const startPdf = state.vp.convertToPdfPoint(startPt.x, startPt.y);
+        const x0 = a.x, y0 = a.y;
+        const sb0 = a.shieldBox ? { x: a.shieldBox.x, y: a.shieldBox.y } : null;
+        const by0 = typeof a.baseY === 'number' ? a.baseY : null;
+        const before = snapshot();
+        let moved = false;
+
+        try { el.setPointerCapture && el.setPointerCapture(e.pointerId); } catch (err) { }
+
+        const onMove = (ev) => {
+          const p = localPoint(ev);
+          const pdf = state.vp.convertToPdfPoint(p.x, p.y);
+          const dx = pdf[0] - startPdf[0];
+          const dy = pdf[1] - startPdf[1];
+          if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) moved = true;
+          a.x = x0 + dx;
+          a.y = y0 + dy;
+          const b = pdfToBBox(state.vp, rectOf(a));
+          el.style.left = b.left + 'px';
+          el.style.top = b.top + 'px';
+          // 贴合原文的批注：白块跟着一起走，拖动时像一个整体
+          if (sb0) {
+            a.shieldBox.x = sb0.x + dx;
+            a.shieldBox.y = sb0.y + dy;
+            if (by0 !== null) a.baseY = by0 + dy;
+            const sh = $('#overlay').querySelector('.anno-shield[data-shield-for="' + a.id + '"]');
+            if (sh) {
+              const sbb = pdfToBBox(state.vp, shieldRect(a));
+              sh.style.left = sbb.left + 'px';
+              sh.style.top = sbb.top + 'px';
+              sh.style.height = Math.max(2, sbb.h) + 'px';
+            }
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          if (moved) pushHistory(before);
+          renderAnnots();
+          updateUI();
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      }
+
+      function startResize(e, a, el) {
+        e.stopPropagation();
+        const b0 = pdfToBBox(state.vp, rectOf(a));
+        const sx = e.clientX, sy = e.clientY;
+        const before = snapshot();
+        const onMove = (ev) => {
+          const dw = ev.clientX - sx, dh = ev.clientY - sy;
+          if (a.type === 'text') {
+            setAnnoBox(a, { left: b0.left, top: b0.top, w: Math.max(20, b0.w + dw), h: b0.h });
+            const b = pdfToBBox(state.vp, rectOf(a));
+            el.style.left = b.left + 'px';
+            el.style.top = b.top + 'px';
+            el.style.width = Math.max(10, b.w) + 'px';
+            syncTextHeight(a);
+          } else {
+            const r = bboxToPdf(state.vp, b0.left, b0.top, Math.max(8, b0.w + dw), Math.max(8, b0.h + dh));
+            a.x = r.x; a.y = r.y; a.w = r.w; a.h = r.h;
+            el.style.width = Math.max(8, b0.w + dw) + 'px';
+            el.style.height = Math.max(8, b0.h + dh) + 'px';
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          if (a.type === 'text') syncTextHeight(a);
+          pushHistory(before);
+          renderAnnots();
+          updateUI();
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      }
+
+      function startRectCreate(e) {
+        const ov = $('#overlay');
+        const start = localPoint(e);
+        const ghost = document.createElement('div');
+        ghost.className = 'ghost ' + (state.tool === 'highlight' ? 'hl' : 'wh');
+        ov.appendChild(ghost);
+
+        const onMove = (ev) => {
+          const p = localPoint(ev);
+          const left = Math.min(start.x, p.x), top = Math.min(start.y, p.y);
+          const w = Math.abs(p.x - start.x), h = Math.abs(p.y - start.y);
+          ghost.style.left = left + 'px';
+          ghost.style.top = top + 'px';
+          ghost.style.width = w + 'px';
+          ghost.style.height = h + 'px';
+        };
+        const onUp = (ev) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          const p = localPoint(ev);
+          const left = Math.min(start.x, p.x), top = Math.min(start.y, p.y);
+          const w = Math.abs(p.x - start.x), h = Math.abs(p.y - start.y);
+          ghost.remove();
+          if (w < 5 || h < 5) return;
+          const r = bboxToPdf(state.vp, left, top, w, h);
+          addAnno({
+            id: uid(), type: state.tool === 'highlight' ? 'highlight' : 'white',
+            x: r.x, y: r.y, w: r.w, h: r.h
+          });
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      }
+
+      /* ═══════════════ 图片插入 ═══════════════ */
+      function fileToPng(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = function () {
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth;
+            c.height = img.naturalHeight;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            URL.revokeObjectURL(url);
+            resolve({ dataUrl: c.toDataURL('image/png'), w: img.naturalWidth, h: img.naturalHeight });
+          };
+          img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片读取失败')); };
+          img.src = url;
+        });
+      }
+
+      async function insertImage(file, pt) {
+        try {
+          const { dataUrl, w, h } = await fileToPng(file);
+          const vp = state.vp;
+          // 以页面宽度的 40% 作为默认显示尺寸，再等比缩放
+          let wPx = vp.width * 0.4;
+          let hPx = wPx * (h / w);
+          if (hPx > vp.height * 0.6) {
+            hPx = vp.height * 0.6;
+            wPx = hPx * (w / h);
+          }
+          // 收进页面范围内，避免贴边被裁
+          const left = clamp(pt.x - wPx / 2, 6, Math.max(6, vp.width - wPx - 6));
+          const top = clamp(pt.y - hPx / 2, 6, Math.max(6, vp.height - hPx - 6));
+          const r = bboxToPdf(vp, left, top, wPx, hPx);
+          addAnno({
+            id: uid(), type: 'image',
+            x: r.x, y: r.y, w: r.w, h: r.h, src: dataUrl
+          });
+          toast('图片已插入，可拖动调整位置', 'ok');
+        } catch (e) {
+          toast('图片读取失败', 'err');
+        }
+      }
+
+      $('#imgInput').addEventListener('change', function (e) {
+        const f = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!f) return;
+        // 替换已有图片优先，否则按点击位置插入新图
+        if (state._replaceTarget) {
+          const id = state._replaceTarget;
+          state._replaceTarget = null;
+          const a = findAnno(id);
+          if (!a) return;
+          fileToPng(f).then(function (r) {
+            const before = snapshot();
+            a.src = r.dataUrl;
+            renderAnnots();
+            pushHistory(before);
+            toast('图片已替换', 'ok');
+          }).catch(function () { toast('图片读取失败', 'err'); });
+          return;
+        }
+        const pt = state.pendingImagePoint || { x: state.vp.width / 2, y: state.vp.height / 2 };
+        state.pendingImagePoint = null;
+        insertImage(f, pt);
+      });
+
+      /* ═══════════════ 属性面板 ═══════════════ */
+      function swatchesHtml(current, attr, act) {
+        const at = attr || 'data-color';
+        const ac = act || 'pickColor';
+        return COLORS.map((c) =>
+          '<button class="swatch' + (c.toLowerCase() === String(current).toLowerCase() ? ' on' : '') +
+          '" ' + at + '="' + c + '" style="background:' + c + '" title="' + c + '"></button>'
+        ).join('') +
+          '<label class="swatch" style="width:auto;padding:0 7px;display:grid;place-items:center;background:var(--surface);color:var(--weak);font-size:10px;font-weight:700;position:relative;overflow:hidden">自定义' +
+          '<input type="color" value="' + (current || '#dc2626') + '" data-act="' + ac + '" style="position:absolute;inset:0;opacity:0;cursor:pointer;border:0;padding:0">' +
+          '</label>';
+      }
+
+      function renderProps() {
+        const body = $('#propsBody');
+        const a = selectedAnno();
+        $('#propType').textContent = a ? (
+          a.type === 'text' ? '文字' : a.type === 'white' ? '涂白块' : a.type === 'highlight' ? '高亮块' : '图片'
+        ) : '未选中';
+
+        if (!a) {
+          body.innerHTML =
+            '<p class="hint">用工具栏在页面上操作：<b>改原文</b> = 点已有文字直接替换（自动对齐字号颜色），文字 = 点击另起一段，涂白 / 高亮 = 拖出矩形，图片 = 点击选图。选中已有元素后可在此微调。</p>' +
+            '<div class="field"><label>新文字字号（pt）</label>' +
+            '<div class="row" style="gap:8px"><input class="input input-num" type="number" min="6" max="120" step="1" value="' + state.defaults.fontSize + '" data-prop="defSize">' +
+            '<span class="fs-11 c-weak">约等于 ' + Math.round(state.defaults.fontSize * state.scale) + 'px</span></div></div>' +
+            '<div class="field"><label>新文字颜色</label><div class="swatches">' + swatchesHtml(state.defaults.color) + '</div></div>' +
+            '<div class="field"><label>新文字加粗</label>' +
+            '<button class="btn btn-ghost btn-sm" data-act="defBold" style="width:100%">' + (state.defaults.bold ? '已加粗 ✓' : '常规字重') + '</button></div>';
+          return;
+        }
+
+        let html = '';
+        if (a.type === 'text') {
+          html += '<div class="field"><label>文字内容</label><textarea class="input" data-prop="text" rows="3">' +
+            (a.text || '').replace(/</g, '&lt;') + '</textarea></div>';
+          html += '<div class="field"><label>字号（pt）</label>' +
+            '<div class="row" style="gap:6px"><button class="btn btn-ghost btn-icon btn-sm" data-act="fsDown">−</button>' +
+            '<input class="input input-num" type="number" min="6" max="120" step="1" value="' + a.fontSize + '" data-prop="size">' +
+            '<button class="btn btn-ghost btn-icon btn-sm" data-act="fsUp">+</button>' +
+            '<button class="btn ' + (a.bold ? 'btn-primary' : 'btn-ghost') + ' btn-sm" data-act="bold" style="flex:1">B 加粗</button></div></div>';
+          html += '<div class="field"><label>颜色</label><div class="swatches">' + swatchesHtml(a.color) + '</div></div>';
+          if (a.shield) {
+            html += '<div class="field"><label>遮盖底色</label><div class="swatches">' +
+              swatchesHtml(annoBg(a), 'data-bg', 'pickBg') + '</div>' +
+              '<div class="row" style="gap:6px;margin-top:6px">' +
+              '<button class="btn btn-ghost btn-sm" data-act="sampleBg" style="flex:1">重新吸取原文底色</button>' +
+              '<button class="btn btn-ghost btn-sm" data-act="bgWhite" style="flex:1">改回白色</button></div>' +
+              '<p class="hint" style="margin-top:6px">原文背景是色块时会自动取那块底色，避免留下白补丁。</p></div>';
+          }
+          html += '<div class="field"><label>宽度</label><input class="input" type="range" min="30" max="' +
+            Math.max(60, Math.round(state.vp.convertToPdfPoint(state.vp.width, 0)[0])) + '" value="' + Math.round(a.w) +
+            '" data-prop="width" style="padding:0;height:22px;background:transparent;border:0"></div>';
+        } else if (a.type === 'image') {
+          html += '<div class="field"><label>尺寸（点）</label><div class="row" style="gap:6px">' +
+            '<input class="input" type="number" value="' + Math.round(a.w) + '" data-prop="imgW" min="8"><span class="c-weak">×</span>' +
+            '<input class="input" type="number" value="' + Math.round(a.h) + '" data-prop="imgH" min="8"></div></div>';
+          html += '<div class="field"><label>换一张图</label><button class="btn btn-ghost btn-sm" data-act="replaceImg" style="width:100%">重新选择图片</button></div>';
+        } else {
+          html += '<div class="field"><label>' + (a.type === 'white' ? '遮盖区域' : '高亮区域') + '（点）</label>' +
+            '<div class="row" style="gap:6px"><input class="input" type="number" value="' + Math.round(a.w) + '" data-prop="boxW" min="4">' +
+            '<span class="c-weak">×</span><input class="input" type="number" value="' + Math.round(a.h) + '" data-prop="boxH" min="4"></div></div>';
+          if (a.type === 'white') {
+            html += '<div class="field"><label>底色</label><div class="swatches">' +
+              swatchesHtml(annoBg(a), 'data-bg', 'pickBg') + '</div>' +
+              '<div class="row" style="gap:6px;margin-top:6px">' +
+              '<button class="btn btn-ghost btn-sm" data-act="sampleBg" style="flex:1">吸取周围底色</button>' +
+              '<button class="btn btn-ghost btn-sm" data-act="bgWhite" style="flex:1">恢复白色</button></div></div>';
+          }
+        }
+        html += '<div class="row" style="gap:6px;margin-top:2px">' +
+          '<button class="btn btn-rose btn-sm" data-act="del" style="flex:1"><svg class="ic-14"><use href="#i-trash"></use></svg>删除</button>' +
+          '<button class="btn btn-ghost btn-sm" data-act="deselect" style="flex:1">取消选中</button></div>';
+        body.innerHTML = html;
+      }
+
+      $('#propsBody').addEventListener('input', function (e) {
+        const t = e.target;
+        const prop = t.dataset.prop;
+        if (!prop) return;
+        const a = selectedAnno();
+        if (prop === 'defSize') {
+          state.defaults.fontSize = clamp(parseFloat(t.value) || 14, 6, 120);
+        } else if (!a) return;
+        else if (prop === 'text') {
+          a.text = t.value;
+          renderAnnots();
+          syncThumbState();
+          return;
+        } else if (prop === 'size') {
+          a.fontSize = clamp(parseFloat(t.value) || 14, 6, 120);
+        } else if (prop === 'width') {
+          a.w = clamp(parseFloat(t.value) || 60, 30, 2000);
+        } else if (prop === 'imgW') {
+          const ratio = a.h / a.w;
+          a.w = clamp(parseFloat(t.value) || 40, 8, 5000);
+          a.h = a.w * ratio;
+        } else if (prop === 'imgH') {
+          const ratio = a.w / a.h;
+          a.h = clamp(parseFloat(t.value) || 40, 8, 5000);
+          a.w = a.h * ratio;
+        } else if (prop === 'boxW') {
+          a.w = clamp(parseFloat(t.value) || 20, 4, 5000);
+        } else if (prop === 'boxH') {
+          a.h = clamp(parseFloat(t.value) || 20, 4, 5000);
+        }
+        renderAnnots();
+      });
+
+      $('#propsBody').addEventListener('input', function (e) {
+        const act = e.target.dataset.act;
+        if (act === 'pickBg') {
+          const a = selectedAnno();
+          if (a) {
+            const before = snapshot();
+            setAnnoBg(a, e.target.value);
+            renderAnnots();
+            pushHistory(before);
+            renderProps();
+          }
+          return;
+        }
+        if (act === 'pickColor' || e.target.type === 'color') {
+          const c = e.target.value;
+          const a = selectedAnno();
+          if (a && a.type === 'text') { a.color = c; renderAnnots(); }
+          else { state.defaults.color = c; }
+          renderProps();
+        }
+      });
+
+      /* 用 pointerdown 而不是 click：文字正在编辑时，鼠标按下会先触发失焦提交，
+         面板随之重建，click 就丢了 —— 换成 pointerdown 才能抢在重建之前把动作做完 */
+      $('#propsBody').addEventListener('pointerdown', function (e) {
+        const bgSw = e.target.closest('[data-bg]');
+        if (bgSw) {
+          const a = selectedAnno();
+          if (a) {
+            const before = snapshot();
+            setAnnoBg(a, bgSw.dataset.bg);
+            renderAnnots();
+            pushHistory(before);
+            renderProps();
+          }
+          return;
+        }
+        const sw = e.target.closest('[data-color]');
+        if (sw) {
+          const c = sw.dataset.color;
+          const a = selectedAnno();
+          if (a && a.type === 'text') { a.color = c; renderAnnots(); }
+          else { state.defaults.color = c; }
+          renderProps();
+          return;
+        }
+        const act = e.target.closest('[data-act]');
+        if (!act) return;
+        const a = selectedAnno();
+        const kind = act.dataset.act;
+        if (kind === 'del') { deleteSelected(); return; }
+        if (kind === 'deselect') { select(null); return; }
+        if (kind === 'defBold') { state.defaults.bold = !state.defaults.bold; renderProps(); return; }
+        if (!a) return;
+        if (kind === 'sampleBg' || kind === 'bgWhite') {
+          const before = snapshot();
+          let c = '#ffffff';
+          if (kind === 'sampleBg') {
+            const got = a.type === 'white' ? sampleSurroundBg(rectOf(a)) : (sampleTextStyle(shieldRect(a)) || {}).bg;
+            if (!got) { toast('这一带取不到底色，请手动选一个', 'warn'); return; }
+            c = got;
+          }
+          setAnnoBg(a, c);
+          renderAnnots();
+          pushHistory(before);
+          renderProps();
+        } else if (kind === 'fsUp' || kind === 'fsDown') {
+          if (a.type !== 'text') return;
+          a.fontSize = clamp(a.fontSize + (kind === 'fsUp' ? 1 : -1), 6, 120);
+          renderAnnots();
+          renderProps();
+        } else if (kind === 'bold') {
+          if (a.type !== 'text') return;
+          a.bold = !a.bold;
+          renderAnnots();
+          renderProps();
+        } else if (kind === 'replaceImg') {
+          state.pendingImagePoint = null;
+          state._replaceTarget = a.id;
+          $('#imgInput').click();
+        }
+      });
+
+      /* ═══════════════ 页面操作 ═══════════════ */
+      async function pageOp(kind) {
+        if (!state.pdf) return;
+        const p = state.pages[state.cur];
+        if (!p) return;
+        const before = snapshot();
+
+        if (kind === 'pgDel') {
+          if (state.pages.filter((x) => !x.deleted).length <= 1 && !p.deleted) {
+            toast('至少保留一页', 'err'); return;
+          }
+          p.deleted = !p.deleted;
+          toast(p.deleted ? '已标记删除，导出时跳过' : '已恢复该页', p.deleted ? '' : 'ok');
+          if (p.deleted) {
+            // 跳到下一个未删除的页
+            for (let i = 0; i < state.pages.length; i++) {
+              const idx = (state.cur + 1 + i) % state.pages.length;
+              if (!state.pages[idx].deleted) { state.cur = idx; break; }
+            }
+          }
+        } else if (kind === 'pgPrev' || kind === 'pgNext') {
+          const to = kind === 'pgPrev' ? state.cur - 1 : state.cur + 1;
+          if (to < 0 || to >= state.pages.length) return;
+          const tmp = state.pages[state.cur];
+          state.pages[state.cur] = state.pages[to];
+          state.pages[to] = tmp;
+          state.cur = to;
+        } else if (kind === 'pgAdd') {
+          const s = state.pages.find((x) => !x.blank && !x.deleted);
+          let w = 595.28, h = 841.89;
+          if (s) {
+            const pg = await state.pdf.getPage(s.srcIndex + 1);
+            const b = pg.getViewport({ scale: 1 });
+            w = b.width; h = b.height;
+          }
+          const np = { id: 'p' + uid(), srcIndex: null, deleted: false, blank: { w: w, h: h } };
+          state.pages.splice(state.cur + 1, 0, np);
+          state.cur = state.cur + 1;
+          await refreshRail();
+        }
+
+        pushHistory(before);
+        await renderCurrent();
+        await refreshRail();
+        updateUI();
+      }
+
+      /* ═══════════════ 导出 ═══════════════ */
+      function measureCtx() {
+        if (!measureCtx._c) {
+          measureCtx._c = document.createElement('canvas').getContext('2d');
+        }
+        return measureCtx._c;
+      }
+
+      function layoutLines(ctx, text, maxW) {
+        const lines = [];
+        const paras = String(text || '').split('\n');
+        for (let pi = 0; pi < paras.length; pi++) {
+          const para = paras[pi];
+          if (!para) { lines.push(''); continue; }
+          const tokens = para.match(/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]|[^\s\u2E80-\u9FFF]+|\s+/g) || [];
+          let line = '';
+          for (let i = 0; i < tokens.length; i++) {
+            const tk = tokens[i];
+            if (ctx.measureText(line + tk).width <= maxW) { line += tk; continue; }
+            if (line.trim()) { lines.push(line.replace(/\s+$/, '')); line = ''; }
+            if (ctx.measureText(tk).width > maxW) {
+              const chars = Array.from(tk);
+              for (let k = 0; k < chars.length; k++) {
+                if (line && ctx.measureText(line + chars[k]).width > maxW) { lines.push(line); line = chars[k]; }
+                else line += chars[k];
+              }
+            } else {
+              line = tk.replace(/^\s+/, '');
+            }
+          }
+          lines.push(line);
+        }
+        return lines.length ? lines : [''];
+      }
+
+      function drawTextOnCanvas(ctx, a, b, scale) {
+        const fs = a.fontSize * scale;
+        ctx.save();
+        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + FONT_STACK;
+        ctx.fillStyle = a.color;
+        ctx.textBaseline = 'top';
+        const lines = layoutLines(ctx, a.text, Math.max(8, b.w));
+        const lh = fs * LH;
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillText(lines[i], b.left, b.top + i * lh);
+        }
+        ctx.restore();
+      }
+
+      function drawAnnotsOnCanvas(ctx, vp, annots, scale) {
+        annots.forEach((a) => {
+          const b = pdfToBBox(vp, rectOf(a));
+          if (a.type === 'white') {
+            ctx.fillStyle = annoBg(a);
+            ctx.fillRect(b.left, b.top, b.w, b.h);
+          } else if (a.type === 'highlight') {
+            ctx.save();
+            ctx.globalAlpha = 0.42;
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(b.left, b.top, b.w, b.h);
+            ctx.restore();
+          } else if (a.type === 'text') {
+            // 贴合块要先把原文那块底色铺上，否则整页转图时新旧两行字会叠在一起
+            if (a.shield && a.shieldBox) {
+              const sb = pdfToBBox(vp, shieldRect(a));
+              ctx.fillStyle = annoBg(a);
+              ctx.fillRect(sb.left, sb.top, sb.w, sb.h);
+            }
+            drawTextOnCanvas(ctx, a, b, scale);
+          }
+        });
+      }
+
+      async function drawImagesOnCanvas(ctx, vp, annots) {
+        for (let i = 0; i < annots.length; i++) {
+          const a = annots[i];
+          if (a.type !== 'image') continue;
+          const b = pdfToBBox(vp, rectOf(a));
+          await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = function () { try { ctx.drawImage(img, b.left, b.top, b.w, b.h); } catch (e) { } resolve(); };
+            img.onerror = function () { resolve(); };
+            img.src = a.src;
+          });
+        }
+      }
+
+      async function renderPageImage(pageInfo, annots, quality) {
+        const jsPage = await state.pdf.getPage(pageInfo.srcIndex + 1);
+        const base = jsPage.getViewport({ scale: 1 });
+        const scale = quality || 2;
+        const vp = jsPage.getViewport({ scale: scale });
+        const c = document.createElement('canvas');
+        c.width = Math.round(vp.width);
+        c.height = Math.round(vp.height);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        await jsPage.render({ canvasContext: ctx, viewport: vp }).promise;
+        if (annots && annots.length) {
+          drawAnnotsOnCanvas(ctx, vp, annots, scale);
+          await drawImagesOnCanvas(ctx, vp, annots);
+        }
+        return { dataUrl: c.toDataURL('image/png'), w: base.width, h: base.height };
+      }
+
+      /* 脱敏核查：统计只被白块遮住一部分的文本项（边缘可能残留旧字） */
+      async function countPartialCovers(pageInfo, whiteAnnos) {
+        if (!whiteAnnos.length) return 0;
+        try {
+          const jsPage = await state.pdf.getPage(pageInfo.srcIndex + 1);
+          const vp = jsPage.getViewport({ scale: 1 });
+          const tc = await jsPage.getTextContent();
+          const rects = whiteAnnos.map(function (a) { return rectOf(a); });
+          let n = 0;
+          tc.items.forEach(function (it) {
+            const str = String(it.str || '');
+            if (!str.trim() || !it.width) return;
+            const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
+            const bx0 = tx[4];
+            const baseY = vp.height - tx[5];
+            const h = it.height || 10;
+            const bx1 = bx0 + it.width;
+            const by0 = baseY - h * 0.22;
+            const by1 = baseY + h * 0.78;
+            for (let i = 0; i < rects.length; i++) {
+              const r = rects[i];
+              if (Math.min(bx1, r.x + r.w) - Math.max(bx0, r.x) <= 0.2) continue;
+              if (Math.min(by1, r.y + r.h) - Math.max(by0, r.y) <= 0.2) continue;
+              const covered = bx0 >= r.x - 0.75 && bx1 <= r.x + r.w + 0.75
+                && by0 >= r.y - 0.75 && by1 <= r.y + r.h + 0.75;
+              if (!covered) { n++; break; }
+            }
+          });
+          return n;
+        } catch (e) {
+          return 0;
+        }
+      }
+
+      async function drawAnnotsOnPdfPage(out, page, annots, font, fontBold, mc) {
+        for (let k = 0; k < annots.length; k++) {
+          const a = annots[k];
+          const r = rectOf(a);
+          if (a.type === 'white') {
+            const f = hexToRgb01(annoBg(a));
+            page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, color: rgb(f.r, f.g, f.b) });
+          } else if (a.type === 'highlight') {
+            page.drawRectangle({
+              x: r.x, y: r.y, width: r.w, height: r.h,
+              color: rgb(0.98, 0.8, 0.08), opacity: 0.38
+            });
+          } else if (a.type === 'image') {
+            const png = await out.embedPng(a.src);
+            page.drawImage(png, { x: r.x, y: r.y, width: r.w, height: r.h });
+          } else if (a.type === 'text' && a.text) {
+            if (a.shield && a.shieldBox) {
+              const sb = shieldRect(a);
+              const f = hexToRgb01(annoBg(a));
+              page.drawRectangle({ x: sb.x, y: sb.y, width: sb.w, height: sb.h, color: rgb(f.r, f.g, f.b) });
+            }
+            const hex = a.color.replace('#', '');
+            const col = rgb(
+              parseInt(hex.slice(0, 2), 16) / 255,
+              parseInt(hex.slice(2, 4), 16) / 255,
+              parseInt(hex.slice(4, 6), 16) / 255
+            );
+            if (isLatin(a.text)) {
+              mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + FONT_STACK;
+              const lines = layoutLines(mc, a.text, Math.max(8, r.w));
+              const lh = a.fontSize * LH;
+              const top = r.y + r.h;
+              lines.forEach((ln, li) => {
+                if (!ln) return;
+                page.drawText(ln, {
+                  x: r.x, y: top - li * lh - a.fontSize * 0.95,
+                  size: a.fontSize, font: a.bold ? fontBold : font, color: col
+                });
+              });
+            } else {
+              // 中日韩等字符：以高清图嵌入，避免字体缺失
+              const png = await textToPng(a, 4);
+              const img = await out.embedPng(png.dataUrl);
+              page.drawImage(img, { x: r.x, y: r.y + r.h - png.h, width: r.w, height: png.h });
+            }
+          }
+        }
+      }
+
+      function sanitizeName(n) {
+        let s = String(n || 'edited.pdf').trim() || 'edited.pdf';
+        s = s.replace(/[\\/:*?"<>|]/g, '_');
+        if (!/\.pdf$/i.test(s)) s += '.pdf';
+        return s;
+      }
+
+      async function exportPdf() {
+        if (!state.pdf || !window.PDFLib) { toast('还没有可导出的文件', 'err'); return; }
+        // 正在编辑的文字先落盘，避免导出旧内容
+        if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+        const btn = document.querySelector('[data-act="export"]');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.dataset.busy = '1';
+        btn.innerHTML = '<span class="spin" style="width:14px;height:14px"></span> 生成中…';
+        try {
+          const mode = $('#outMode').value;
+          const bytes = await state.file.arrayBuffer();
+          const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+          const out = await PDFDocument.create();
+          const font = await out.embedFont(StandardFonts.Helvetica);
+          const fontBold = await out.embedFont(StandardFonts.HelveticaBold);
+          const mc = measureCtx();
+
+          const kept = state.pages.filter((p) => !p.deleted);
+          if (!kept.length) throw new Error('没有可导出的页面');
+          let scrubbed = 0;
+          const partialPages = [];
+
+          for (let i = 0; i < kept.length; i++) {
+            const info = kept[i];
+            const annots = state.annots[info.id] || [];
+
+            if (info.blank) {
+              out.addPage([info.blank.w, info.blank.h]);
+              continue;
+            }
+            const srcPage = src.getPage(info.srcIndex);
+            const rot = ((srcPage.getRotation().angle % 360) + 360) % 360;
+            // 整页烧成图（批注也画进去）：用户选整页图像，或旋转页需要保方向
+            const burnAll = mode === 'raster' || (annots.length > 0 && rot !== 0);
+            // 擦除：本页有遮盖（涂白块，或改原文自带的白底）→ 原页转图，原文只剩像素
+            const scrub = mode === 'scrub' && rot === 0 && annots.some(function (a) {
+              return a.type === 'white' || (a.type === 'text' && a.shield);
+            });
+
+            if (burnAll) {
+              const r = await renderPageImage(info, annots, 2);
+              const png = await out.embedPng(r.dataUrl);
+              const page = out.addPage([r.w, r.h]);
+              page.drawImage(png, { x: 0, y: 0, width: r.w, height: r.h, });
+              continue;
+            }
+
+            let page;
+            if (scrub) {
+              // 只渲染原页，批注不进位图：白块与新增文字由 pdf-lib 以矢量画上去。
+              // 结果 = 原文字的像素被白块覆盖 + 没有可提取的文字层 + 新文字仍可复制。
+              const r = await renderPageImage(info, null, 2.5);
+              const png = await out.embedPng(r.dataUrl);
+              page = out.addPage([r.w, r.h]);
+              page.drawImage(png, { x: 0, y: 0, width: r.w, height: r.h });
+              scrubbed++;
+              const pc = await countPartialCovers(info, annots.filter(function (a) { return a.type === 'white'; }));
+              if (pc) partialPages.push({ page: i + 1, n: pc });
+            } else {
+              const copied = await out.copyPages(src, [info.srcIndex]);
+              page = out.addPage(copied[0]);
+            }
+
+            await drawAnnotsOnPdfPage(out, page, annots, font, fontBold, mc);
+          }
+
+          out.setProducer('PDF 编辑台');
+          out.setCreator('PDF 编辑台');
+          const data = await out.save();
+          downloadBlob(new Blob([data], { type: 'application/pdf' }), sanitizeName($('#outName').value));
+          const hasWhite = Object.keys(state.annots).some(function (k) {
+            return (state.annots[k] || []).some(function (a) {
+              return a.type === 'white' || (a.type === 'text' && a.shield);
+            });
+          });
+          if (mode === 'scrub') {
+            if (partialPages.length) {
+              const detail = partialPages.map(function (p) { return '第 ' + p.page + ' 页 ' + p.n + ' 处'; }).join('、');
+              toast('已导出，' + scrubbed + ' 页已擦除原文字层。但' + detail + '文字只被遮住一部分，边缘可能残留旧字，建议放大核对后重新涂白', 'warn');
+            } else {
+              toast(scrubbed
+                ? '已导出，' + scrubbed + ' 页已擦除原文字层'
+                : '已导出；没有涂白遮盖的页面，全部保持矢量', 'ok');
+            }
+          } else if (mode === 'vector' && hasWhite) {
+            toast('已导出。注意：该模式下涂白只是遮住，原文字层未被删除，搜索或框选仍能取到旧内容；要彻底删除请改选「擦除原文字层」', 'warn');
+          } else {
+            toast('已导出 PDF', 'ok');
+          }
+        } catch (err) {
+          console.error(err);
+          toast('导出失败：' + (err && err.message ? err.message : '未知错误'), 'err');
+        } finally {
+          delete btn.dataset.busy;
+          btn.disabled = false;
+          btn.innerHTML = oldHtml;
+        }
+      }
+
+      function textToPng(a, factor) {
+        const scale = factor || 4;
+        const fs = a.fontSize * scale;
+        const w = Math.max(8, a.w) * scale;
+        const tmp = document.createElement('canvas');
+        const ctx = tmp.getContext('2d');
+        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + FONT_STACK;
+        const lines = layoutLines(ctx, a.text, w);
+        const lh = fs * LH;
+        const h = Math.max(lh, lines.length * lh) + 2;
+        tmp.width = Math.ceil(w) + 2;
+        tmp.height = Math.ceil(h);
+        const c2 = tmp.getContext('2d');
+        c2.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + FONT_STACK;
+        c2.fillStyle = a.color;
+        c2.textBaseline = 'top';
+        lines.forEach((ln, i) => c2.fillText(ln, 0, i * lh));
+        return { dataUrl: tmp.toDataURL('image/png'), w: tmp.width / scale, h: tmp.height / scale };
+      }
+
+      function downloadBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1200);
+      }
+
+      /* ═══════════════ UI 同步 ═══════════════ */
+      function updateUI() {
+        const has = !!state.pdf;
+        const info = state.pages[state.cur];
+        $('#zoomVal').textContent = Math.round(state.scale * 100) + '%';
+        $('#btnUndo').disabled = !state.undo.length;
+        $('#btnRedo').disabled = !state.redo.length;
+        $('#btnPrev').disabled = !has || state.cur <= 0;
+        $('#btnNext').disabled = !has || state.cur >= state.pages.length - 1;
+        $('#pgInd').textContent = has ? (state.cur + 1) + ' / ' + state.pages.length : '— / —';
+
+        // 未载入文件时，编辑类按钮不可用
+        $$('.tool').forEach((b) => { b.disabled = !has; });
+        $('#btnZoomIn').disabled = !has;
+        $('#btnZoomOut').disabled = !has;
+        $('#btnFit').disabled = !has;
+        $$('[data-act="pgPrev"],[data-act="pgNext"],[data-act="pgDel"],[data-act="pgAdd"]').forEach((b) => { b.disabled = !has; });
+        const exp = document.querySelector('[data-act="export"]');
+        if (exp && !exp.dataset.busy) exp.disabled = !has;
+
+        const kept = state.pages.filter((p) => !p.deleted).length;
+        const deleted = state.pages.length - kept;
+        $('#delCount').textContent = has ? (deleted ? '共 ' + state.pages.length + ' 页 · 删 ' + deleted : '共 ' + state.pages.length + ' 页') : '共 0 页';
+        $('#pgHint').textContent = deleted ? '已删除 ' + deleted + ' 页，导出时跳过。再点一次「删除」可恢复。' : '删除的页面会标记为「已删除」，导出时自动跳过，可撤销恢复。';
+
+        let count = 0;
+        state.pages.forEach((p) => { count += (state.annots[p.id] || []).length; });
+        $('#annoCount').textContent = count + ' 处修改';
+        $('#annoCount').className = 'tag' + (count ? '' : ' tag-ghost');
+
+        $('#renderInfo').textContent = info && info.deleted ? '该页已标记删除' : '';
+        if (has) {
+          $('#fileChip').textContent = state.name + ' · ' + state.pages.length + ' 页';
+          $('#fileChip').title = state.name;
+        }
+        renderProps();
+      }
+
+      /* ═══════════════ 事件绑定 ═══════════════ */
+      $('#btnOpen').addEventListener('click', () => $('#fileInput').click());
+      $('#btnPick').addEventListener('click', (e) => { e.stopPropagation(); $('#fileInput').click(); });
+      $('#emptyState').addEventListener('click', function (e) {
+        if (e.target.closest('button')) return;
+        $('#fileInput').click();
+      });
+      $('#fileInput').addEventListener('change', function (e) {
+        const f = e.target.files && e.target.files[0];
+        e.target.value = '';
+        openFile(f);
+      });
+
+      $$('.tool').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+
+      $('#btnZoomIn').addEventListener('click', () => zoomTo(state.scale * 1.15));
+      $('#btnZoomOut').addEventListener('click', () => zoomTo(state.scale / 1.15));
+      $('#btnFit').addEventListener('click', () => { state.zoom = 'fit'; renderCurrent(); });
+      $('#btnUndo').addEventListener('click', doUndo);
+      $('#btnRedo').addEventListener('click', doRedo);
+      $('#btnPrev').addEventListener('click', () => gotoPage(state.cur - 1));
+      $('#btnNext').addEventListener('click', () => gotoPage(state.cur + 1));
+
+      function zoomTo(s) {
+        state.zoom = clamp(s, 0.15, 4);
+        renderCurrent();
+      }
+
+      $$('[data-act]').forEach(function (el) {
+        const act = el.dataset.act;
+        if (act === 'export') el.addEventListener('click', exportPdf);
+        else if (act === 'reset') el.addEventListener('click', async function () {
+          if (!state.pdf) return;
+          if (!confirm('放弃本次所有修改？原文会重新载入。')) return;
+          const f = state.file;
+          await openFile(f);
+        });
+        else if (act === 'pgPrev' || act === 'pgNext' || act === 'pgDel' || act === 'pgAdd') {
+          el.addEventListener('click', () => pageOp(act));
+        }
+      });
+
+      /* 拖拽上传 */
+      ['dragover', 'dragenter'].forEach((ev) => {
+        window.addEventListener(ev, function (e) {
+          if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+          e.preventDefault();
+          $('#emptyState').classList.add('hot');
+        });
+      });
+      ['dragleave', 'drop'].forEach((ev) => {
+        window.addEventListener(ev, function (e) {
+          if (ev === 'dragleave' && e.relatedTarget) return;
+          $('#emptyState').classList.remove('hot');
+        });
+      });
+      window.addEventListener('drop', function (e) {
+        if (!e.dataTransfer) return;
+        e.preventDefault();
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) openFile(f);
+      });
+
+      /* 粘贴图片 / 文本 */
+      window.addEventListener('paste', function (e) {
+        if (!state.pdf) return;
+        const editing = document.activeElement && document.activeElement.isContentEditable;
+        if (editing) return;
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type.indexOf('image') === 0) {
+            const f = items[i].getAsFile();
+            if (f) {
+              e.preventDefault();
+              insertImage(f, { x: state.vp.width / 2, y: state.vp.height / 2 });
+              return;
+            }
+          }
+        }
+      });
+
+      /* 键盘 */
+      window.addEventListener('keydown', function (e) {
+        const tag = (e.target.tagName || '').toLowerCase();
+        const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
+        const mod = e.ctrlKey || e.metaKey;
+
+        if (mod && e.key.toLowerCase() === 'z') {
+          if (typing) return;
+          e.preventDefault();
+          if (e.shiftKey) doRedo(); else doUndo();
+          return;
+        }
+        if (mod && e.key.toLowerCase() === 'y') {
+          if (typing) return;
+          e.preventDefault();
+          doRedo();
+          return;
+        }
+        if (typing) return;
+        if (!state.pdf) return;
+
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (state.sel) { e.preventDefault(); deleteSelected(); }
+          return;
+        }
+        if (e.key === 'Escape') {
+          if (state.sel) select(null);
+          else if (state.tool !== 'select') setTool('select');
+          return;
+        }
+        if (e.key === 'PageDown') { e.preventDefault(); gotoPage(state.cur + 1); return; }
+        if (e.key === 'PageUp') { e.preventDefault(); gotoPage(state.cur - 1); return; }
+
+        if (e.key.indexOf('Arrow') === 0 && state.sel) {
+          e.preventDefault();
+          const a = selectedAnno();
+          if (!a) return;
+          const step = e.shiftKey ? 10 : 1;
+          if (e.key === 'ArrowLeft') a.x -= step;
+          if (e.key === 'ArrowRight') a.x += step;
+          if (e.key === 'ArrowUp') a.y += step;
+          if (e.key === 'ArrowDown') a.y -= step;
+          renderAnnots();
+          return;
+        }
+
+        const k = e.key.toLowerCase();
+        if (k === 'v') setTool('select');
+        else if (k === 'r') setTool('retext');
+        else if (k === 't') setTool('text');
+        else if (k === 'w') setTool('whiteout');
+        else if (k === 'h') setTool('highlight');
+        else if (k === 'i') setTool('image');
+      });
+
+      /* 尺寸变化：fit 模式下重排 */
+      let resizeTimer = null;
+      window.addEventListener('resize', function () {
+        if (!state.pdf) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          if (state.zoom === 'fit') renderCurrent();
+        }, 160);
+      });
+
+      /* 拖入缩略图区也支持 */
+      $('#rail').addEventListener('dragover', (e) => e.preventDefault());
+
+      /* 输出方式说明联动 */
+      const EXPORT_HINT = {
+        vector: '原页矢量、书签、尺寸全保留，新文字可复制。<span class="c-danger">旧文字层不删除</span>，仍可能被搜到。',
+        scrub: '含涂白的页整页转图，旧文字无法再被搜索或复制；其余页保持矢量。',
+        raster: '每页转 2 倍位图，保真优先、体积最大。'
+      };
+      function syncExportHint() {
+        $('#exportHint').innerHTML = EXPORT_HINT[$('#outMode').value] || '';
+      }
+      $('#outMode').addEventListener('change', syncExportHint);
+      syncExportHint();
+
+      /* 初始提示 */
+      updateUI();
+
+      // 依赖库来自 CDN，首次使用需要联网
+      if (!window.pdfjsLib || !window.PDFLib) {
+        toast('PDF 引擎加载失败，请联网后刷新', 'err');
+        const p = document.querySelector('#emptyState p');
+        if (p) {
+          p.innerHTML = '<span class="c-danger fw-bold">PDF 引擎加载失败</span><br>请检查网络连接后刷新页面（首次使用需联网加载解析库）。';
+        }
+      }
+
+      // 有未导出的修改时离开页面给出提醒
+      window.addEventListener('beforeunload', function (e) {
+        let n = 0;
+        Object.keys(state.annots).forEach(function (k) { n += (state.annots[k] || []).length; });
+        const pagesChanged = state.pages.some(function (p) { return p.deleted || p.blank; });
+        if (n > 0 || pagesChanged) { e.preventDefault(); e.returnValue = ''; }
+      });
+    })();
+  </script>
+</body>
+
+</html>
