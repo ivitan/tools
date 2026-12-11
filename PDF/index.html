@@ -796,7 +796,22 @@
         LIB.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       }
 
-      const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+      /* 字体家族分三档：原文档是宋体就还它衬线，是等宽就还它等宽。
+         屏幕预览、画布栅格、导出矢量三处都走同一个 stack，所见即所得 */
+      const FONT_STACKS = {
+        sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+        serif: '"Times New Roman", Times, "Songti SC", "SimSun", "STSong", "Noto Serif CJK SC", serif',
+        mono: 'ui-monospace, Menlo, Consolas, "Courier New", monospace'
+      };
+      const FONT_STACK = FONT_STACKS.sans;
+      const FONT_KIND_LABEL = { sans: '无衬线', serif: '衬线', mono: '等宽' };
+      // 与标准字体度量兼容的拉丁字体：Arial↔Helvetica、Times New Roman↔Times 宽度基本一致
+      const LATIN_FONTS = {
+        sans: ['Helvetica', 'HelveticaBold'],
+        serif: ['TimesRoman', 'TimesRomanBold'],
+        mono: ['Courier', 'CourierBold']
+      };
+      function fontStackFor(a) { return FONT_STACKS[(a && a.kind) || 'sans'] || FONT_STACK; }
       const LH = 1.45;                       // 行高倍数，屏幕与导出保持一致
       const COLORS = ['#dc2626', '#0f172a', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#64748b'];
       const THEME_KEY = 'pdf-editor-theme-v1';
@@ -824,6 +839,11 @@
       function uid() { return 'a' + Math.random().toString(36).slice(2, 9); }
       function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
       function isLatin(s) { return /^[\x09\x0a\x0d\x20-\x7e\xa0-\xff]*$/.test(s); }
+      function escHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
 
       let toastTimer = null;
       function toast(msg, type) {
@@ -1193,6 +1213,7 @@
         if (a.type === 'text') {
           el.style.fontSize = (a.fontSize * state.scale) + 'px';
           el.style.lineHeight = String(LH);
+          el.style.fontFamily = fontStackFor(a);
           el.style.color = a.color;
           el.style.fontWeight = a.bold ? '700' : '400';
           el.textContent = a.text || '';
@@ -1353,6 +1374,7 @@
         const vp = jsPage.getViewport({ scale: 1 });
         const tc = await jsPage.getTextContent();
         const items = [];
+        const tally = { sans: 0, serif: 0, mono: 0 };
         tc.items.forEach(function (it) {
           const str = String(it.str || '');
           if (!str.trim() || !it.width) return;
@@ -1360,6 +1382,8 @@
           const fs = Math.hypot(it.transform[2], it.transform[3]) || Math.abs(it.transform[0]) || 12;
           const h = it.height || fs;
           const baseY = vp.height - tx[5];
+          const fm = fontMetaOf(jsPage, tc, it.fontName);
+          tally[fm.kind] += str.length;
           items.push({
             str: str,
             fontSize: Math.max(6, Math.round(fs * 2) / 2),
@@ -1368,20 +1392,53 @@
             y0: baseY - h * 0.22,
             y1: baseY + h * 0.78,
             baseY: baseY,
-            bold: isBoldFont(jsPage, it.fontName)
+            font: fm,
+            bold: fm.bold
           });
         });
+        // 本页占字最多的字体家族：新加的段落默认跟着它，避免一页里两种字风
+        state.pageKind = (tally.serif > tally.sans && tally.serif >= tally.mono) ? 'serif'
+          : (tally.mono > tally.sans ? 'mono' : 'sans');
         state.textCache = { key: info.id, items: items };
         return items;
       }
 
-      function isBoldFont(jsPage, fontName) {
+      /* 字体档案：除了字号与粗细，最影响「看起来一不一致」的是字体家族。
+         family 取 pdf.js 的 fallbackName —— 它由 PDF 的 FontDescriptor 标志位
+         （Serif / FixedPitch）推出，比按字体名硬猜可靠；name 只用于界面展示 */
+      function fontMetaOf(jsPage, tc, fontName) {
+        let name = '', bold = false;
         try {
-          if (!jsPage.commonObjs.has(fontName)) return false;
-          const f = jsPage.commonObjs.get(fontName);
-          const nm = String((f && (f.name || f.fallbackName)) || '');
-          return /bold|black|heavy|semibold|demi/i.test(nm);
-        } catch (e) { return false; }
+          if (jsPage.commonObjs.has(fontName)) {
+            const f = jsPage.commonObjs.get(fontName);
+            name = String((f && f.name) || '');
+            bold = !!(f && (f.bold || f.black));
+          }
+        } catch (e) { }
+        const st = (tc && tc.styles && tc.styles[fontName]) || {};
+        const family = String(st.fontFamily || '');
+        return {
+          name: cleanFontName(name),
+          family: family,
+          kind: fontKindOf(family, name),
+          bold: bold || /bold|black|heavy|semibold|demi/i.test(name)
+        };
+      }
+
+      function cleanFontName(n) {        // 去掉子集前缀，例：ABCDEF+SimSun → SimSun
+        return String(n || '').replace(/^[A-Z]{6}\+/, '');
+      }
+
+      function fontKindOf(family, name) {
+        const f = String(family || '').toLowerCase();
+        const n = String(name || '').toLowerCase();
+        // 名字先判：pdf.js 的 fallbackName 只是按 FontDescriptor 标志位推的，
+        // 很多中文字体（SimSun、STSong…）不带 Serif 标志，会被笼统报成 sans-serif
+        if (/mono|fixed|courier|consol|menlo/.test(f) || /mono|courier|consol|menlo/.test(n)) return 'mono';
+        if (/sans|arial|helvet|yahei|pingfang|heiti|gothic|simhei|\bhei\b/.test(n)) return 'sans';
+        if (/serif|times|song|simsun|stsong|ming|mincho|garamond|georgia|roman|kai|palatino|book antiqua/.test(n)) return 'serif';
+        if (/serif/.test(f)) return 'serif';
+        return 'sans';
       }
 
       /* 点在文字行附近就算命中，同一行优先；垂直偏离超过 3pt 不算 */
@@ -1573,7 +1630,7 @@
         if (!a.shield || !a.text || a.w < 4) return false;
         if (/\n/.test(a.text)) return false;
         const mc = measureCtx();
-        mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + FONT_STACK;
+        mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + fontStackFor(a);
         const w = mc.measureText(a.text).width;
         if (w <= a.w * 0.97) return false;
         const fs = Math.max(5, Math.round(a.fontSize * ((a.w * 0.97) / w) * 10) / 10);
@@ -1639,6 +1696,9 @@
           fontSize: fs,
           color: color,
           bold: it.bold,
+          kind: (it.font && it.font.kind) || 'sans',
+          kindAuto: (it.font && it.font.kind) || 'sans',
+          fontName: (it.font && it.font.name) || '',
           baseY: it.baseY,
           shield: true,
           shieldColor: shieldColor,
@@ -1675,7 +1735,10 @@
         const r = bboxToPdf(state.vp, pt.x, pt.y, wPx, hPx);
         const a = {
           id: uid(), type: 'text', x: r.x, y: r.y, w: r.w, h: r.h,
-          text: '', fontSize: fs, color: state.defaults.color, bold: state.defaults.bold
+          text: '', fontSize: fs, color: state.defaults.color, bold: state.defaults.bold,
+          // 用户手动定过默认字体就用它，否则跟着本页主流家族走
+          kind: state.defaults.kind || state.pageKind || 'sans',
+          kindAuto: state.defaults.kind || state.pageKind || 'sans'
         };
         addAnno(a);
         const el = annoEl(a.id);
@@ -1716,6 +1779,7 @@
           const untouched = a.shield && typeof a.srcText === 'string'
             && txt === a.srcText && a.fontSize === a.srcFontSize
             && a.color === a.srcColor && !!a.bold === !!a.srcBold
+            && (a.kind || 'sans') === (a.kindAuto || 'sans')
             && a.shieldColor === a.srcShieldColor;
           if (!txt.trim() || untouched) {
             const list = currentAnnots();
@@ -2029,11 +2093,17 @@
 
         if (!a) {
           body.innerHTML =
-            '<p class="hint">用工具栏在页面上操作：<b>改原文</b> = 点已有文字直接替换（自动对齐字号颜色），文字 = 点击另起一段，涂白 / 高亮 = 拖出矩形，图片 = 点击选图。选中已有元素后可在此微调。</p>' +
+            '<p class="hint">用工具栏在页面上操作：<b>改原文</b> = 点已有文字直接替换（自动对齐字号、颜色与字体家族），文字 = 点击另起一段，涂白 / 高亮 = 拖出矩形，图片 = 点击选图。选中已有元素后可在此微调。</p>' +
             '<div class="field"><label>新文字字号（pt）</label>' +
             '<div class="row" style="gap:8px"><input class="input input-num" type="number" min="6" max="120" step="1" value="' + state.defaults.fontSize + '" data-prop="defSize">' +
             '<span class="fs-11 c-weak">约等于 ' + Math.round(state.defaults.fontSize * state.scale) + 'px</span></div></div>' +
             '<div class="field"><label>新文字颜色</label><div class="swatches">' + swatchesHtml(state.defaults.color) + '</div></div>' +
+            '<div class="field"><label>新文字字体</label>' +
+            '<select class="input" data-prop="defKind">' +
+            ['sans', 'serif', 'mono'].map(function (k) {
+              return '<option value="' + k + '"' + ((state.defaults.kind || state.pageKind || 'sans') === k ? ' selected' : '') + '>' + FONT_KIND_LABEL[k] + '</option>';
+            }).join('') + '</select>' +
+            '<p class="hint" style="margin-top:6px">改原文默认跟随原文的字体家族；这里只影响你新加的文字。</p></div>' +
             '<div class="field"><label>新文字加粗</label>' +
             '<button class="btn btn-ghost btn-sm" data-act="defBold" style="width:100%">' + (state.defaults.bold ? '已加粗 ✓' : '常规字重') + '</button></div>';
           return;
@@ -2048,6 +2118,14 @@
             '<input class="input input-num" type="number" min="6" max="120" step="1" value="' + a.fontSize + '" data-prop="size">' +
             '<button class="btn btn-ghost btn-icon btn-sm" data-act="fsUp">+</button>' +
             '<button class="btn ' + (a.bold ? 'btn-primary' : 'btn-ghost') + ' btn-sm" data-act="bold" style="flex:1">B 加粗</button></div></div>';
+          html += '<div class="field"><label>字体风格' + (a.fontName ? ' · 原文 ' + escHtml(a.fontName) : '') + '</label>' +
+            '<select class="input" data-prop="kind">' +
+            '<option value="auto"' + ((a.kind || 'sans') === (a.kindAuto || 'sans') ? ' selected' : '') + '>自动（' + FONT_KIND_LABEL[a.kindAuto || 'sans'] + '）</option>' +
+            ['sans', 'serif', 'mono'].map(function (k) {
+              return '<option value="' + k + '"' + ((a.kind || 'sans') === k && (a.kind || 'sans') !== (a.kindAuto || 'sans') ? ' selected' : '') + '>' + FONT_KIND_LABEL[k] + '</option>';
+            }).join('') + '</select>' +
+            (a.shield ? '<p class="hint" style="margin-top:6px">导出时按此家族换成与原文度量兼容的字体（Helvetica / Times / Courier），中文则用同一家族的本机字体成图。</p>' : '') +
+            '</div>';
           html += '<div class="field"><label>颜色</label><div class="swatches">' + swatchesHtml(a.color) + '</div></div>';
           if (a.shield) {
             html += '<div class="field"><label>遮盖底色</label><div class="swatches">' +
@@ -2090,10 +2168,26 @@
         const a = selectedAnno();
         if (prop === 'defSize') {
           state.defaults.fontSize = clamp(parseFloat(t.value) || 14, 6, 120);
+        } else if (prop === 'defKind') {
+          state.defaults.kind = t.value;
         } else if (!a) return;
         else if (prop === 'text') {
           a.text = t.value;
           renderAnnots();
+          syncThumbState();
+          return;
+        } else if (prop === 'kind') {
+          a.kind = t.value === 'auto' ? (a.kindAuto || 'sans') : t.value;
+          state.defaults.kind = a.kind;
+          if (a._editing) {
+            // 编辑中不能整层重绘：会把这个 contenteditable 元素换掉，光标和未提交的内容一起丢
+            const el = annoEl(a.id);
+            if (el) el.style.fontFamily = fontStackFor(a);
+          } else {
+            // 换家族后要重新量一次：等宽/衬线的字宽不同，白块可能不够宽
+            fitShieldText(a);
+            renderAnnots();
+          }
           syncThumbState();
           return;
         } else if (prop === 'size') {
@@ -2284,7 +2378,7 @@
       function drawTextOnCanvas(ctx, a, b, scale) {
         const fs = a.fontSize * scale;
         ctx.save();
-        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + FONT_STACK;
+        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + fontStackFor(a);
         ctx.fillStyle = a.color;
         ctx.textBaseline = 'top';
         const lines = layoutLines(ctx, a.text, Math.max(8, b.w));
@@ -2386,7 +2480,19 @@
         }
       }
 
-      async function drawAnnotsOnPdfPage(out, page, annots, font, fontBold, mc) {
+      /* 标准字体按需嵌入：同一份文档里可能同时出现宋体段落与等宽代码块，
+         只为真正用到的家族付嵌入开销 */
+      function makeFontPool(out) {
+        const cache = Object.create(null);
+        return async function (kind, bold) {
+          const pair = LATIN_FONTS[kind] || LATIN_FONTS.sans;
+          const key = pair[bold ? 1 : 0];
+          if (!cache[key]) cache[key] = out.embedFont(StandardFonts[key]);
+          return cache[key];
+        };
+      }
+
+      async function drawAnnotsOnPdfPage(out, page, annots, fontPool, mc) {
         for (let k = 0; k < annots.length; k++) {
           const a = annots[k];
           const r = rectOf(a);
@@ -2414,7 +2520,10 @@
               parseInt(hex.slice(4, 6), 16) / 255
             );
             if (isLatin(a.text)) {
-              mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + FONT_STACK;
+              // 按原文家族取最接近的标准字体：Arial↔Helvetica、Times↔Times-Roman 度量兼容，
+              // 换字后行宽基本不变，不会出现「字变了、段落跟着挤」的观感
+              const lf = await fontPool(a.kind, a.bold);
+              mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + fontStackFor(a);
               const lines = layoutLines(mc, a.text, Math.max(8, r.w));
               const lh = a.fontSize * LH;
               const top = r.y + r.h;
@@ -2422,7 +2531,7 @@
                 if (!ln) return;
                 page.drawText(ln, {
                   x: r.x, y: top - li * lh - a.fontSize * 0.95,
-                  size: a.fontSize, font: a.bold ? fontBold : font, color: col
+                  size: a.fontSize, font: lf, color: col
                 });
               });
             } else {
@@ -2456,8 +2565,7 @@
           const bytes = await state.file.arrayBuffer();
           const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
           const out = await PDFDocument.create();
-          const font = await out.embedFont(StandardFonts.Helvetica);
-          const fontBold = await out.embedFont(StandardFonts.HelveticaBold);
+          const fontPool = makeFontPool(out);
           const mc = measureCtx();
 
           const kept = state.pages.filter((p) => !p.deleted);
@@ -2506,7 +2614,7 @@
               page = out.addPage(copied[0]);
             }
 
-            await drawAnnotsOnPdfPage(out, page, annots, font, fontBold, mc);
+            await drawAnnotsOnPdfPage(out, page, annots, fontPool, mc);
           }
 
           out.setProducer('PDF 编辑台');
@@ -2548,14 +2656,14 @@
         const w = Math.max(8, a.w) * scale;
         const tmp = document.createElement('canvas');
         const ctx = tmp.getContext('2d');
-        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + FONT_STACK;
+        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + fontStackFor(a);
         const lines = layoutLines(ctx, a.text, w);
         const lh = fs * LH;
         const h = Math.max(lh, lines.length * lh) + 2;
         tmp.width = Math.ceil(w) + 2;
         tmp.height = Math.ceil(h);
         const c2 = tmp.getContext('2d');
-        c2.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + FONT_STACK;
+        c2.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + fontStackFor(a);
         c2.fillStyle = a.color;
         c2.textBaseline = 'top';
         lines.forEach((ln, i) => c2.fillText(ln, 0, i * lh));
