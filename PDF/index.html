@@ -353,14 +353,19 @@
       background-image: radial-gradient(var(--border) 1px, transparent 1px);
       background-size: 16px 16px;
       position: relative;
+      /* 画布区的触摸手势全部自己接管：单指平移、双指捏合。
+         交给浏览器的话，手指一落在 overlay（touch-action:none）上就什么都不会发生 */
+      touch-action: none;
+      overscroll-behavior: contain;
     }
+    .stage.grabbing, .stage.grabbing .overlay, .stage.grabbing .anno { cursor: grabbing !important; }
     .page-shell {
       position: relative; margin: auto;
       background: #fff; box-shadow: var(--shadow-lg);
       flex-shrink: 0; border-radius: 2px;
     }
     .page-shell canvas { display: block; border-radius: 2px; }
-    .overlay { position: absolute; inset: 0; touch-action: none; }
+    .overlay { position: absolute; inset: 0; touch-action: none; cursor: grab; }
     .overlay.creating { cursor: crosshair; }
     .overlay.tool-text { cursor: text; }
     .overlay.tool-retext { cursor: text; }
@@ -500,6 +505,16 @@
       .logo-icon, .logo-icon svg { width: 26px; height: 26px; border-radius: 8px; }
       #fileChip { max-width: 96px; }
       .empty { margin: 10px; padding: 20px 14px; }
+    }
+
+    /* 触屏：手指比鼠标粗，缩放手柄与选中框要放大才点得准 */
+    @media (pointer: coarse) {
+      .anno .handle {
+        right: -10px; bottom: -10px;
+        width: 20px; height: 20px; border-radius: 6px; border-width: 2px;
+      }
+      .anno.selected { outline-width: 2px; outline-offset: 2px; }
+      .thumb { border-width: 2px; }
     }
   </style>
 </head>
@@ -770,6 +785,8 @@
                 <div class="kbd-row"><kbd>↑↓←→</kbd><span>微调位置（按住 Shift 加速）</span></div>
                 <div class="kbd-row"><kbd>Ctrl</kbd><kbd>Z</kbd><span>撤销 / 重做</span></div>
                 <div class="kbd-row"><kbd>双击</kbd><span>编辑已有文字</span></div>
+                <div class="kbd-row"><kbd>拖动</kbd><span>按住空白处平移页面（触屏单指拖动）</span></div>
+                <div class="kbd-row"><kbd>Ctrl</kbd><kbd>滚轮</kbd><span>以光标为中心缩放（触屏双指捏合、双击）</span></div>
               </div>
               <p class="hint" style="margin-top:8px">改原文：用「改原文」点一下页面上已有的字，字号、颜色、基线自动对齐，直接输入就行；改长了会自动缩一点字号，保证不挤出原来那行的位置。要连文本层一起删掉，导出时选「擦除原文字层」。</p>
             </details>
@@ -815,6 +832,7 @@
       const LH = 1.45;                       // 行高倍数，屏幕与导出保持一致
       const COLORS = ['#dc2626', '#0f172a', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#64748b'];
       const THEME_KEY = 'pdf-editor-theme-v1';
+      const coarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
       const state = {
         file: null, name: '', pdf: null,
@@ -827,6 +845,7 @@
         vp: null,             // 当前视口
         scale: 1,
         loading: 0,
+        hintGesture: false,   // 触屏手势提示只说一次
         undo: [], redo: [],
         defaults: { fontSize: 14, color: '#dc2626', bold: false },
         pendingImagePoint: null,
@@ -965,6 +984,11 @@
           await renderCurrent();
           updateUI();
           toast('已载入 ' + doc.numPages + ' 页', 'ok');
+          // 触屏第一次进来提示一次手势，否则没人知道放大后怎么挪
+          if (coarsePointer && !state.hintGesture) {
+            state.hintGesture = true;
+            setTimeout(function () { toast('单指拖动移动，双指捏合或双击缩放', 'ok'); }, 900);
+          }
         } catch (err) {
           console.error(err);
           const msg = String(err && err.message || '');
@@ -1066,6 +1090,10 @@
         const canvas = $('#pdfCanvas');
         const ov = $('#overlay');
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        // 重绘前清掉手势预览的 transform，否则换页/缩放会留下上一次的缩放残留
+        pv = null;
+        shell.style.transform = '';
 
         let vp;
         if (info.blank) {
@@ -2741,10 +2769,280 @@
       $('#btnPrev').addEventListener('click', () => gotoPage(state.cur - 1));
       $('#btnNext').addEventListener('click', () => gotoPage(state.cur + 1));
 
-      function zoomTo(s) {
-        state.zoom = clamp(s, 0.15, 4);
-        renderCurrent();
+      /* ═══════════════ 视图缩放：带锚点 ═══════════════ */
+      /* 缩放一定要钉住一个点（滚轮在光标、双指在中点、按钮在视口中心），
+         否则放大后画面会跑掉，用户得自己去找刚才看的位置 */
+      let pv = null;            // 缩放预览：{ base: 基准比例, k: 当前倍率 }
+      let wheelTimer = 0;
+
+      function stageRect() { return $('#stage').getBoundingClientRect(); }
+
+      function stageCenter() {
+        const r = stageRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
+
+      // 屏幕坐标 → PDF 坐标；k 是当前预览倍率（没在预览时为 1）
+      function clientToPdf(pt, k) {
+        const r = $('#overlay').getBoundingClientRect();
+        const s = k || 1;
+        const l = { x: (pt.x - r.left) / s, y: (pt.y - r.top) / s };
+        return state.vp ? state.vp.convertToPdfPoint(l.x, l.y) : [0, 0];
+      }
+
+      // 把某个 PDF 点重新送回屏幕上原来的位置：反算滚动量，比记 scrollLeft 可靠
+      function scrollPdfPointTo(pdfPt, pt) {
+        if (!state.vp) return;
+        const st = $('#stage');
+        const r = $('#overlay').getBoundingClientRect();
+        const v = state.vp.convertToViewportPoint(pdfPt[0], pdfPt[1]);
+        const dx = (r.left + v[0]) - pt.x;
+        const dy = (r.top + v[1]) - pt.y;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+          st.scrollLeft += dx;
+          st.scrollTop += dy;
+        }
+      }
+
+      async function zoomTo(s, pt) {
+        if (!state.pdf) return;
+        const target = clamp(s, 0.15, 4);
+        if (Math.abs(target - state.scale) < 0.001) return;
+        const anchor = pt || stageCenter();
+        const pdfPt = clientToPdf(anchor, 1);
+        state.zoom = target;
+        await renderCurrent();
+        scrollPdfPointTo(pdfPt, anchor);
+      }
+
+      /* 预览缩放：不重排页面（pdf.js 每帧重绘太慢），只给页面外壳加 transform，
+         手指动多少画面跟多少，松手才按真实比例重绘一次。
+         anchor 是「钉住的那个点在页面里的未缩放坐标」：滚轮给空，就取光标当前位置；
+         捏合要传死值，否则双指平移会被锚点反算抵消掉，页面挪不动 */
+      function previewZoom(k, pt, anchor) {
+        if (!state.pdf || !state.vp) return;
+        if (!pv) pv = { base: state.scale, k: 1 };
+        const shell = $('#pageShell');
+        const rect = shell.getBoundingClientRect();
+        const lo = Math.min(1, 0.15 / pv.base);
+        const hi = Math.max(1, 4 / pv.base);
+        const nk = clamp(k, lo, hi);
+        // transform-origin 固定在左上角，rect.left 不受缩放影响
+        const lx = anchor ? anchor.x : (pt.x - rect.left) / pv.k;
+        const ly = anchor ? anchor.y : (pt.y - rect.top) / pv.k;
+        pv.k = nk;
+        shell.style.transformOrigin = '0 0';
+        shell.style.transform = Math.abs(nk - 1) < 0.001 ? '' : 'scale(' + nk + ')';
+        const st = $('#stage');
+        st.scrollLeft += (rect.left + lx * nk) - pt.x;
+        st.scrollTop += (rect.top + ly * nk) - pt.y;
+        const val = $('#zoomVal');
+        if (val) val.textContent = Math.round(pv.base * nk * 100) + '%';
+      }
+
+      async function commitZoom(pt) {
+        if (!pv) return;
+        const k = pv.k, base = pv.base;
+        if (Math.abs(k - 1) < 0.004) {           // 只是双指平移，没有缩放
+          pv = null;
+          $('#pageShell').style.transform = '';
+          updateUI();
+          return;
+        }
+        const pdfPt = clientToPdf(pt, k);        // 必须在清掉 transform 之前算
+        pv = null;
+        $('#pageShell').style.transform = '';
+        state.zoom = clamp(base * k, 0.15, 4);
+        await renderCurrent();
+        scrollPdfPointTo(pdfPt, pt);
+      }
+
+      /* ctrl / ⌘ + 滚轮，以及触控板双指捏合（浏览器都转成 ctrl+wheel） */
+      $('#stage').addEventListener('wheel', function (e) {
+        if (!(e.ctrlKey || e.metaKey) || !state.pdf) return;
+        e.preventDefault();
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+        const shown = pv ? pv.base * pv.k : state.scale;
+        const base = pv ? pv.base : state.scale;
+        const pt = { x: e.clientX, y: e.clientY };
+        previewZoom((shown * Math.exp(-e.deltaY * unit / 450)) / base, pt);
+        clearTimeout(wheelTimer);
+        wheelTimer = setTimeout(function () { commitZoom(pt); }, 180);
+      }, { passive: false });
+
+      /* ═══════════════ 视图手势：单指平移 / 双指捏合 ═══════════════ */
+      (function bindStageGestures() {
+        const stage = $('#stage');
+        const pts = new Map();          // pointerId -> {x, y}
+        let mode = null;                // 'pan' | 'pinch' | 'none'
+        let pan = null, pinch = null, inertia = 0, tap = null;
+
+        function stopInertia() { if (inertia) { cancelAnimationFrame(inertia); inertia = 0; } }
+
+        // 松手后带一点惯性，长文档滑起来才不像拽着石头
+        function startInertia(vx, vy) {
+          let x = vx, y = vy;
+          const step = function () {
+            x *= 0.93; y *= 0.93;
+            if (Math.hypot(x, y) < 0.06) { inertia = 0; return; }
+            stage.scrollLeft -= x * 16;
+            stage.scrollTop -= y * 16;
+            inertia = requestAnimationFrame(step);
+          };
+          inertia = requestAnimationFrame(step);
+        }
+
+        function midpoint() {
+          const arr = Array.from(pts.values());
+          return { x: (arr[0].x + arr[1].x) / 2, y: (arr[0].y + arr[1].y) / 2 };
+        }
+
+        stage.addEventListener('pointerdown', function (e) {
+          if (!state.pdf) return;
+          stopInertia();
+          pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (pts.size === 2) {
+            const arr = Array.from(pts.values());
+            // 第一根手指可能已经起了拖框 / 落字动作，先把它收掉再进捏合
+            const ids = Array.from(pts.keys());
+            try {
+              window.dispatchEvent(new PointerEvent('pointerup', {
+                pointerId: ids[0], clientX: arr[0].x, clientY: arr[0].y, bubbles: true
+              }));
+            } catch (err) { }
+            purgeEmptyText();
+            const d0 = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
+            const mid = midpoint();
+            const rect = $('#pageShell').getBoundingClientRect();
+            const k0 = pv ? pv.k : 1;
+            pinch = {
+              d0: Math.max(12, d0), k0: k0, last: mid,
+              // 捏合中点钉在页面里的未缩放坐标，整个手势期间不变，双指平移才生效
+              anchor: { x: (mid.x - rect.left) / k0, y: (mid.y - rect.top) / k0 }
+            };
+            mode = 'pinch';
+            pan = null;
+            stage.classList.add('grabbing');
+            return;
+          }
+          if (pts.size > 2) return;
+
+          // 点在批注上（正在改字时尤其重要）：鼠标拖是在选词、拖动是在改位置，不能当成平移
+          const hit = e.target;
+          if (hit && hit.closest && (hit.closest('.anno') || hit.isContentEditable)) {
+            mode = 'none';
+            return;
+          }
+
+          // 拖批注、涂白拖框、落字这些动作已经 preventDefault，交给它们
+          if (e.defaultPrevented) { mode = 'none'; return; }
+          const isMouse = e.pointerType === 'mouse';
+          const middle = isMouse && e.button === 1;
+          const left = isMouse && e.button === 0;
+          const okMouse = middle || (left && state.tool === 'select');
+          const okTouch = !isMouse && state.tool === 'select';
+          if (!okMouse && !okTouch) { mode = 'none'; return; }
+          if (middle) e.preventDefault();
+
+          mode = 'pan';
+          pan = {
+            id: e.pointerId, x: e.clientX, y: e.clientY,
+            sl: stage.scrollLeft, st: stage.scrollTop,
+            lx: e.clientX, ly: e.clientY, lt: performance.now(),
+            vx: 0, vy: 0, moved: false
+          };
+        });
+
+        window.addEventListener('pointermove', function (e) {
+          if (!pts.has(e.pointerId)) return;
+          pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (mode === 'pinch' && pts.size >= 2) {
+            const arr = Array.from(pts.values());
+            const d = Math.max(12, Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y));
+            pinch.last = midpoint();
+            previewZoom(pinch.k0 * d / pinch.d0, pinch.last, pinch.anchor);
+            return;
+          }
+          if (mode !== 'pan' || !pan || e.pointerId !== pan.id) return;
+
+          const now = performance.now();
+          const dt = Math.max(8, now - pan.lt);
+          pan.vx = (e.clientX - pan.lx) / dt;
+          pan.vy = (e.clientY - pan.ly) / dt;
+          pan.lx = e.clientX; pan.ly = e.clientY; pan.lt = now;
+          if (!pan.moved && Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 3) {
+            pan.moved = true;
+            stage.classList.add('grabbing');
+          }
+          if (!pan.moved) return;
+          const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+          const maxY = Math.max(0, stage.scrollHeight - stage.clientHeight);
+          if (maxY < 1) {
+            // 画布本身没得挪（比如手机上页面正好装得下），手指上下划应该是翻整页文档
+            stage.scrollLeft = pan.sl - dx;
+            window.scrollBy(0, -dy);
+            return;
+          }
+          stage.scrollLeft = pan.sl - dx;
+          stage.scrollTop = pan.st - dy;
+        }, { passive: true });
+
+        function endPointer(e) {
+          if (e.isTrusted === false) return;   // 捏合开始时补发的合成 pointerup 不参与手势状态
+          if (!pts.has(e.pointerId)) return;
+          pts.delete(e.pointerId);
+
+          if (mode === 'pinch') {
+            if (pts.size < 2) {
+              const anchor = (pinch && pinch.last) || { x: e.clientX, y: e.clientY };
+              pinch = null; mode = null;
+              stage.classList.remove('grabbing');
+              commitZoom(anchor);
+            }
+            return;
+          }
+          if (mode === 'pan' && pan && e.pointerId === pan.id) {
+            const moved = pan.moved, vx = pan.vx, vy = pan.vy;
+            const fresh = performance.now() - pan.lt < 90;
+            pan = null; mode = null;
+            stage.classList.remove('grabbing');
+            if (!moved) { onTap(e); return; }
+            if (fresh && Math.hypot(vx, vy) > 0.3) startInertia(vx, vy);
+            return;
+          }
+          if (pts.size === 0) { mode = null; stage.classList.remove('grabbing'); }
+        }
+
+        /* 触屏双击缩放：放大两倍钉在落点，再双击回到适应宽度 */
+        function onTap(e) {
+          if (e.pointerType === 'mouse' || state.tool !== 'select') return;
+          const now = performance.now();
+          if (tap && now - tap.t < 340 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 28) {
+            tap = null;
+            if (state.zoom === 'fit') {
+              zoomTo(Math.min(4, state.scale * 2.2), { x: e.clientX, y: e.clientY });
+            } else {
+              state.zoom = 'fit';
+              renderCurrent();
+            }
+            return;
+          }
+          tap = { t: now, x: e.clientX, y: e.clientY };
+        }
+
+        window.addEventListener('pointerup', endPointer);
+        window.addEventListener('pointercancel', endPointer);
+
+        // 指针在窗口外松开（切走、系统手势）时收不到 pointerup，回来后不能还以为是按下状态
+        window.addEventListener('blur', function () {
+          pts.clear(); mode = null; pan = null; pinch = null;
+          stopInertia();
+          stage.classList.remove('grabbing');
+          if (pv) { pv = null; $('#pageShell').style.transform = ''; updateUI(); }
+        });
+      })();
 
       $$('[data-act]').forEach(function (el) {
         const act = el.dataset.act;
