@@ -352,10 +352,10 @@
       gap: 14px;
     }
     @media (max-width: 680px) {
-      .tools-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+      .tools-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
     }
     @media (max-width: 420px) {
-      .tools-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .tools-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
     }
 
     .tool-card {
@@ -465,9 +465,12 @@
       .header { height: 48px; padding: 0 10px; gap: 6px; }
       .logo span { font-size: 13px; }
       .logo-icon img { width: 20px; height: 20px; }
-      .tool-card i.tool-icon { width: 48px; height: 48px; font-size: 1.7rem; }
-      .tool-card h3 { font-size: 0.9rem; }
-      .tool-card p { font-size: 0.72rem; }
+      /* 三列下卡片变窄：压缩图标与内边距，隐藏描述保持整齐 */
+      .tool-card { padding: 14px 4px 12px; }
+      .tool-card i.tool-icon { width: 42px; height: 42px; font-size: 1.4rem; margin-bottom: 8px; border-radius: 10px; }
+      .tool-card h3 { font-size: 0.8rem; line-height: 1.3; margin-bottom: 0; }
+      .tool-card p { display: none; }
+      .tool-card .card-badge { top: 5px; right: 5px; font-size: 0.55rem; padding: 1px 4px; }
     }
 /* 搜索框清空按钮：有内容显示、空隐藏。
    position:fixed 浮层，不参与页面布局，位置由 JS 按输入框实时定位 */
