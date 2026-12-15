@@ -2153,7 +2153,7 @@ function renderModeUI() {
   const mode = curMode();
   $('#modeSel').value = mode;
   const sub = $('#brandSub');
-  if (sub) sub.textContent = S.ds ? `${MODE_NAME[mode]} · ${S.rootName} · ${S.ds.frames.length} 帧` : `数据不出本机 · ${MODE_NAME[mode]}`;
+  if (sub) sub.textContent = S.ds ? `${S.ds.frames.length} 帧` : '数据不出本机';
   const hint = $('#dzHint');
   if (hint) hint.innerHTML = mode === 'jj'
     ? `<b>目录结构</b><span>图片（jpg / png / bmp）、同名 LabelMe 标注（json）与同名 YOLO 标注（txt，可选）放在同一目录，可递归子目录</span>
@@ -2564,7 +2564,7 @@ async function openFiles(files, warn, diag) {
     $('#camSel').value = S.camOverride || '';
     $('#btnRun').disabled = false;
     updateCamBadge();
-    $('#brandSub').textContent = `${MODE_NAME[curMode()]} · ${S.rootName} · ${ds.frames.length} 帧`;
+    $('#brandSub').textContent = `${ds.frames.length} 帧`;
     renderEmptyCards();
     renderDatasetTab();
     renderRuleList();
@@ -3043,7 +3043,7 @@ function renderDatasetTab() {
       <div>
         <div class="panel-h" style="padding-left:0"><h2>基本信息</h2></div>
         <dl class="kv">
-          <dt>数据目录</dt><dd class="mono">${esc(ds.root)}</dd>
+          <dt>数据集名称</dt><dd class="mono" id="dsNameFull">${esc(S.rootName || ds.root)}</dd>
           ${camRow}
           <dt>帧数</dt><dd>${ds.frames.length}</dd>
           <dt>图片 / 标注</dt><dd>${ds.frames.filter(f => f.image).length} / ${ds.frames.filter(f => f.annot).length}${jj ? ` / txt ${nTxt}` : ''}</dd>
