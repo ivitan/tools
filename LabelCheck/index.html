@@ -140,6 +140,7 @@ input,select{font-family:inherit;font-size:12px;color:var(--ink)}
 .search{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);min-width:180px;flex:1 1 180px;max-width:280px}
 .search:focus{outline:none;border-color:var(--accent)}
 select.sel{height:28px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:0 8px}
+#modeSel{height:32px;font-weight:600;flex:0 0 auto;color:var(--brand)}
 select.sel.need{border-color:var(--warning);background:var(--warning-bg);
   box-shadow:0 0 0 3px color-mix(in srgb,var(--warning) 16%,transparent)}
 select.sel:focus{outline:none;border-color:var(--accent)}
@@ -292,6 +293,7 @@ table{min-width:720px}
   .top-act{order:3;flex:0 0 100%;margin-left:0;gap:8px}
   .top-act>.btn{flex:1 1 0;justify-content:center}
   #camSel{flex:0 0 104px;min-width:104px;height:36px}
+  #modeSel{height:36px}
   #btnOpen,#btnRun{height:36px;padding:0 10px}
   #btnRun{font-size:13px}
   #btnTheme{order:2;flex:0 0 36px;width:36px;height:36px}
@@ -726,14 +728,13 @@ body.is-empty #btnTheme{margin-left:auto}
         </svg>
       </a>
     </div>
+    <select id="modeSel" class="sel" title="切换检测模式：远机位（原 YJJCheck）/ 近机位（原 JJJCheck，含 YOLO .txt 核验）">
+      <option value="yj">远机位</option>
+      <option value="jj">近机位</option>
+    </select>
     <div class="top-act">
       <span id="camBadge" class="chip hide" title="视角由目录名推断，可手动切换"><span class="dot"></span><span id="camText">未知视角</span></span>
-      <select id="camSel" class="sel hide" title="手动切换视角">
-        <option value="">视角：自动</option>
-        <option value="rear">后枪机</option>
-        <option value="side">旁枪机</option>
-        <option value="unknown">未知视角</option>
-      </select>
+      <select id="camSel" class="sel hide" title="手动切换视角"></select>
       <button class="btn" id="btnOpen">选择数据集</button>
       <button class="btn primary" id="btnRun" disabled><span id="runTxt">开始检测</span></button>
     </div>
@@ -758,12 +759,7 @@ body.is-empty #btnTheme{margin-left:auto}
         </svg>
         <span class="dz-txt">点击选择或拖拽文件夹导入</span>
       </div>
-      <div class="dz-hint">
-        <b>目录结构</b><span>图片（jpg / png / bmp）与同名 LabelMe 标注（json）放在同一目录，可递归子目录</span>
-        <b>文件名</b><span>建议 <code>cam_03364_10-00-04-120.jpg</code>，工具用 <code>_NNNNN_hh-mm-ss-mmm</code> 提取帧号与时间码</span>
-        <b>视角</b><span>目录名含「后枪机 / 后视」判为后枪机，含「旁枪机 / 侧枪机 / 侧视」判为旁枪机，<span class="nw">识别不到按未知视角</span></span>
-        <b>只读</b><span>不修改、不上传任何文件；忽略清单存在浏览器本地</span>
-      </div>
+      <div class="dz-hint" id="dzHint"></div>
     </div>
   </section>
 
@@ -827,7 +823,7 @@ body.is-empty #btnTheme{margin-left:auto}
       <!-- 规则 -->
       <div id="tab-rules" class="hide">
         <div class="toolbar">
-          <span class="muted">阈值来自该视角的基线标定；改动即时生效并保存在本机浏览器。</span>
+          <span class="muted" id="ruleHint">阈值来自该视角的基线标定；改动即时生效并保存在本机浏览器。</span>
           <div class="spacer"></div>
           <button class="btn" id="btnBaseline">从当前数据集推算基线</button>
           <button class="btn" id="btnResetRules">恢复出厂</button>
@@ -873,6 +869,8 @@ const YJJ = (() => {
   const C = {
     IMAGE_EXTS: ['.png', '.jpg', '.jpeg', '.bmp'],
     ANNOT_EXTS: ['.json'],
+    TXT_EXTS: [],                 // 近机位启用 YOLO .txt 时为 ['.txt']
+    YOLO_CLASS_MAP: null,         // 近机位类别 ID → 标签
     DEFAULT_IMAGE_SIZE: [1920, 1080],
     IMAGEDATA_LIMIT: 1024,
     MIN_BOX_SIDE: 4,
@@ -972,6 +970,109 @@ const YJJ = (() => {
     'L5-06': { level:'info',     title:'连续段过短', desc:'某标签连续出现帧数远低于该类中位，疑似漏标/多标' },
   };
 
+  /* ---------- 近机位（JJJCheck）画像、规则与标签 ----------
+     数据来自原程序：标签 6 类（去掉 cabin_door，新增 wheel）；阈值按「机位-视角」分别标定；
+     每帧另可配同名 YOLO .txt（类别 ID 0..5）；抽帧 2 秒/帧，时序规则默认整组关闭 */
+  const JJJ_CAMERAS = {
+    '11号机位-rear': {"labels":["airplane","oil_car","food_car","wheel","followme","airplane_logo"],"thresholds":{"followme":{"w":[35,135],"h":[24,61],"ar":[1.15,2.43],"w_med":47,"h_med":38,"move_px":339,"count":26},"airplane_logo":{"w":[33,140],"h":[52,167],"ar":[0.42,0.85],"w_med":134,"h_med":165,"move_px":79,"count":167},"airplane":{"w":[84,1022],"h":[61,368],"ar":[1.22,3.07],"w_med":1011,"h_med":351,"move_px":61,"count":250},"wheel":{"w":[19,37],"h":[17,31],"ar":[1.1,1.22],"w_med":34,"h_med":30,"move_px":83,"count":230},"oil_car":{"w":[200,364],"h":[117,309],"ar":[1.14,1.79],"w_med":210,"h_med":123,"move_px":249,"count":88}},"windows":{},"source":"baseline"},
+    '12号机位-side': {"labels":["airplane","oil_car","food_car","wheel","followme","airplane_logo"],"thresholds":{"followme":{"w":[42,202],"h":[27,168],"ar":[1.21,1.78],"w_med":60,"h_med":37,"move_px":313,"count":24},"airplane":{"w":[99,948],"h":[59,215],"ar":[1.58,4.62],"w_med":948,"h_med":205,"move_px":91,"count":147},"wheel":{"w":[19,27],"h":[16,26],"ar":[1.03,1.15],"w_med":23,"h_med":21,"move_px":100,"count":11},"airplane_logo":{"w":[64,64],"h":[97,97],"ar":[0.66,0.66],"w_med":64,"h_med":97,"move_px":60,"count":1}},"windows":{},"source":"baseline"},
+    '4号机位-rear': {"labels":["airplane","oil_car","food_car","wheel","followme","airplane_logo"],"thresholds":{"followme":{"w":[26,127],"h":[15,61],"ar":[1.09,2.26],"w_med":40,"h_med":26,"move_px":401,"count":20},"oil_car":{"w":[70,211],"h":[44,127],"ar":[1.28,2.5],"w_med":205,"h_med":122,"move_px":164,"count":935},"airplane":{"w":[131,657],"h":[57,292],"ar":[1.55,5.05],"w_med":643,"h_med":276,"move_px":62,"count":1682},"airplane_logo":{"w":[22,115],"h":[59,118],"ar":[0.38,1.04],"w_med":108,"h_med":114,"move_px":60,"count":94},"wheel":{"w":[20,33],"h":[17,27],"ar":[1.11,1.23],"w_med":31,"h_med":26,"move_px":64,"count":1427},"food_car":{"w":[66,180],"h":[41,67],"ar":[1.17,3.42],"w_med":107,"h_med":54,"move_px":289,"count":37}},"windows":{},"source":"baseline"},
+    '5号机位-rear': {"labels":["airplane","oil_car","food_car","wheel","followme","airplane_logo"],"thresholds":{"airplane":{"w":[128,531],"h":[75,362],"ar":[0.85,2.98],"w_med":344,"h_med":185,"move_px":60,"count":3314},"followme":{"w":[22,59],"h":[15,53],"ar":[0.99,1.9],"w_med":35,"h_med":24,"move_px":126,"count":16},"food_car":{"w":[32,135],"h":[27,125],"ar":[0.29,2.49],"w_med":77,"h_med":92,"move_px":244,"count":377},"oil_car":{"w":[36,147],"h":[37,115],"ar":[0.32,2.28],"w_med":118,"h_med":96,"move_px":178,"count":977},"wheel":{"w":[38,45],"h":[33,36],"ar":[1.13,1.27],"w_med":42,"h_med":35,"move_px":60,"count":1116},"airplane_logo":{"w":[82,87],"h":[120,124],"ar":[0.68,0.7],"w_med":85,"h_med":122,"move_px":60,"count":32}},"windows":{},"source":"baseline"},
+    '6号机位-rear': {"labels":["airplane","oil_car","food_car","wheel","followme","airplane_logo"],"thresholds":{"followme":{"w":[25,162],"h":[15,71],"ar":[1.03,2.33],"w_med":42,"h_med":22,"move_px":561,"count":20},"airplane":{"w":[176,1019],"h":[62,446],"ar":[1.52,4.83],"w_med":1006,"h_med":439,"move_px":102,"count":1624},"airplane_logo":{"w":[36,93],"h":[60,163],"ar":[0.4,1.04],"w_med":91,"h_med":161,"move_px":60,"count":1592},"wheel":{"w":[25,51],"h":[21,41],"ar":[1.16,1.25],"w_med":48,"h_med":40,"move_px":96,"count":1405},"food_car":{"w":[52,192],"h":[39,96],"ar":[0.59,2.86],"w_med":156,"h_med":58,"move_px":333,"count":225},"oil_car":{"w":[80,293],"h":[42,256],"ar":[1.13,2.45],"w_med":195,"h_med":155,"move_px":219,"count":473}},"windows":{},"source":"baseline"},
+    '7号机位-rear': {"labels":["airplane","oil_car","food_car","wheel","followme","airplane_logo"],"thresholds":{"followme":{"w":[27,180],"h":[16,204],"ar":[0.87,2.11],"w_med":36,"h_med":20,"move_px":395,"count":42},"airplane":{"w":[186,849],"h":[64,452],"ar":[1.65,4.55],"w_med":843,"h_med":447,"move_px":68,"count":2016},"airplane_logo":{"w":[39,102],"h":[62,176],"ar":[0.39,0.9],"w_med":87,"h_med":174,"move_px":66,"count":2091},"wheel":{"w":[21,56],"h":[18,46],"ar":[1.16,1.26],"w_med":53,"h_med":44,"move_px":60,"count":1843},"oil_car":{"w":[103,165],"h":[57,173],"ar":[0.9,2.01],"w_med":153,"h_med":165,"move_px":60,"count":1062},"food_car":{"w":[108,238],"h":[48,88],"ar":[1.8,4.56],"w_med":221,"h_med":52,"move_px":230,"count":224}},"windows":{},"source":"baseline"},
+    '8号机位-rear': {"labels":["airplane","oil_car","food_car","wheel","followme","airplane_logo"],"thresholds":{"airplane":{"w":[213,856],"h":[66,331],"ar":[1.89,4.31],"w_med":848,"h_med":326,"move_px":90,"count":1594},"wheel":{"w":[20,44],"h":[17,35],"ar":[1.12,1.31],"w_med":43,"h_med":33,"move_px":60,"count":1464},"airplane_logo":{"w":[40,118],"h":[74,176],"ar":[0.44,0.84],"w_med":113,"h_med":173,"move_px":60,"count":1550},"oil_car":{"w":[41,179],"h":[24,123],"ar":[0.6,2.37],"w_med":72,"h_med":34,"move_px":228,"count":28},"food_car":{"w":[39,190],"h":[24,146],"ar":[0.77,2.53],"w_med":112,"h_med":140,"move_px":203,"count":252},"followme":{"w":[24,85],"h":[12,43],"ar":[1.65,2.14],"w_med":47,"h_med":24,"move_px":206,"count":26}},"windows":{},"source":"baseline"},
+    'rear': {"labels":["airplane","airplane_logo","oil_car","food_car","wheel","followme"],"thresholds":{"airplane":{"w":[148,1017],"h":[59,451],"ar":[0.86,4.78],"w_med":650,"h_med":327,"move_px":76},"airplane_logo":{"w":[35,135],"h":[60,176],"ar":[0.4,0.99],"w_med":89,"h_med":173,"move_px":60},"oil_car":{"w":[37,216],"h":[38,172],"ar":[0.33,2.49],"w_med":153,"h_med":122,"move_px":178},"food_car":{"w":[39,237],"h":[26,145],"ar":[0.48,4.51],"w_med":113,"h_med":59,"move_px":266},"wheel":{"w":[21,55],"h":[18,44],"ar":[1.12,1.31],"w_med":44,"h_med":35,"move_px":66},"followme":{"w":[24,183],"h":[14,151],"ar":[0.96,2.38],"w_med":44,"h_med":28,"move_px":486}},"windows":{}},
+    'side': {"labels":["airplane","airplane_logo","oil_car","food_car","wheel","followme"],"thresholds":{"airplane":{"w":[148,1017],"h":[59,451],"ar":[0.86,4.78],"w_med":650,"h_med":327,"move_px":76},"airplane_logo":{"w":[35,135],"h":[60,176],"ar":[0.4,0.99],"w_med":89,"h_med":173,"move_px":60},"oil_car":{"w":[37,216],"h":[38,172],"ar":[0.33,2.49],"w_med":153,"h_med":122,"move_px":178},"food_car":{"w":[39,237],"h":[26,145],"ar":[0.48,4.51],"w_med":113,"h_med":59,"move_px":266},"wheel":{"w":[21,55],"h":[18,44],"ar":[1.12,1.31],"w_med":44,"h_med":35,"move_px":66},"followme":{"w":[24,183],"h":[14,151],"ar":[0.96,2.38],"w_med":44,"h_med":28,"move_px":486}},"windows":{}},
+    'unknown': {"labels":["airplane","airplane_logo","oil_car","food_car","wheel","followme"],"thresholds":{"airplane":{"w":[148,1017],"h":[59,451],"ar":[0.86,4.78],"w_med":650,"h_med":327,"move_px":76},"airplane_logo":{"w":[35,135],"h":[60,176],"ar":[0.4,0.99],"w_med":89,"h_med":173,"move_px":60},"oil_car":{"w":[37,216],"h":[38,172],"ar":[0.33,2.49],"w_med":153,"h_med":122,"move_px":178},"food_car":{"w":[39,237],"h":[26,145],"ar":[0.48,4.51],"w_med":113,"h_med":59,"move_px":266},"wheel":{"w":[21,55],"h":[18,44],"ar":[1.12,1.31],"w_med":44,"h_med":35,"move_px":66},"followme":{"w":[24,183],"h":[14,151],"ar":[0.96,2.38],"w_med":44,"h_med":28,"move_px":486}},"windows":{}},
+  };
+
+  const JJJ_RULES = {
+    'L1-06': {"enabled": true},
+    'L1-07': {"enabled": true},
+    'L1-08': {"enabled": true, "coord_tol": 3.0, "match_iou": 0.5},
+    'L2-01': {"enabled": false},
+    'L2-07': {"enabled": true},
+    'L2-08': {"enabled": true, "iou": 0.85},
+    'L3-01': {"enabled": true, "factor": 1.5, "lower_labels": ["airplane", "airplane_logo", "wheel"]},
+    'L3-02': {"enabled": true, "tol": 0.4},
+    'L3-03': {"enabled": true, "min_ratio": 5e-05, "max_ratio": 0.45},
+    'L3-04': {"enabled": true},
+    'L4-01': {"enabled": false},
+    'L4-02': {"enabled": false},
+    'L4-03': {"enabled": false, "iou": 0.3},
+    'L5-01': {"enabled": false},
+    'L5-02': {"enabled": false},
+    'L5-03': {"enabled": false},
+    'L5-04': {"enabled": false, "factor": 1.5, "min_px": 60},
+    'L5-05': {"enabled": false, "ratio": 0.5},
+    'L5-06': {"enabled": false, "ratio": 0.2},
+  };
+
+  const JJJ_LABEL_CN = { airplane:'飞机机身', airplane_logo:'航司标识（垂尾）', oil_car:'加油车',
+                         food_car:'食品车', wheel:'前起落架轮', followme:'引导车' };
+  const JJJ_LABEL_COLOR = { airplane:'#2ecc71', airplane_logo:'#f39c12', oil_car:'#3498db',
+                            food_car:'#e056a0', wheel:'#00bcd4', followme:'#f1c40f' };
+  const JJJ_YOLO_CLASS_MAP = { 0:'airplane', 1:'oil_car', 2:'food_car', 3:'wheel', 4:'followme', 5:'airplane_logo' };
+  const JJJ_RULES_META = {
+    'L1-06': { level:'info',     title:'内嵌 base64 图像', desc:'标注文件内嵌 imageData，体积异常且拖慢加载' },
+    'L1-07': { level:'info',     title:'分辨率约定', desc:'图片分辨率与当前机位约定（1920×1080）不同' },
+    'L1-08': { level:'warning',  title:'YOLO 标注核验', desc:'核验同名 .txt 与 JSON 是否成套、同类、同坐标；数据集里一个 .txt 都没有时整条跳过' },
+    'L2-01': { level:'warning',  title:'空标注', desc:'该帧没有任何标注框（近机位默认关闭）' },
+    'L2-07': { level:'info',     title:'score 异常', desc:'score 字段存在但不是数值' },
+    'L2-08': { level:'warning',  title:'重复标注', desc:'同帧同标签两框 IoU 过高，疑似重复标注' },
+    'L3-01': { level:'warning',  title:'尺寸超区间', desc:'宽/高超出该机位该标签历史区间（×factor 容差）' },
+    'L3-02': { level:'warning',  title:'长宽比异常', desc:'长宽比偏离历史区间，疑似框型不对' },
+    'L3-03': { level:'warning',  title:'面积异常', desc:'框面积占画面比例超出合理范围' },
+    'L3-04': { level:'info',     title:'贴边截断', desc:'框贴住画面边缘，目标可能被截断' },
+    'L4-01': { level:'critical', title:'舱门不在机身内', desc:'客舱门框中心不在任何机身框内（近机位无此标签，默认关闭）' },
+    'L4-02': { level:'warning',  title:'垂尾标识错位', desc:'垂尾标识框与机身框水平间隙过大（默认关闭）' },
+    'L4-03': { level:'warning',  title:'疑似并框', desc:'同帧同标签两框部分重叠，疑似把两个目标并成一个框（默认关闭）' },
+    'L5-01': { level:'critical', title:'视角越界', desc:'该视角不应出现的标签（默认关闭）' },
+    'L5-02': { level:'critical', title:'状态残留', desc:'在「不应出现」区间内仍标注了该状态标签（默认关闭）' },
+    'L5-03': { level:'warning',  title:'单帧闪现', desc:'状态标签仅出现单帧，前后帧都没有（默认关闭）' },
+    'L5-04': { level:'warning',  title:'框跳变', desc:'相邻帧框中心位移超过该标签阈值（默认关闭）' },
+    'L5-05': { level:'warning',  title:'面积突变', desc:'相邻帧框面积变化过大（默认关闭）' },
+    'L5-06': { level:'info',     title:'连续段过短', desc:'某标签连续出现帧数远低于该类中位（默认关闭）' },
+  };
+
+  /* ---------- 模式切换：远机位（yj，原 YJJCheck）/ 近机位（jj，原 JJJCheck） ----------
+     C、DEFAULT_CAMERAS、DEFAULT_RULES、RULES_META 保持同一对象引用，切模式时原地换内容，
+     界面层解构出来的引用始终有效 */
+  let MODE = 'yj';
+  const MODE_SNAP = {
+    yj: {
+      cfgs: { labelCN: C.LABEL_CN, labelColor: C.LABEL_COLOR, stateLabels: C.STATE_LABELS, areaMin: C.AREA_MIN_RATIO, yolo: null, txt: [] },
+      cameras: JSON.parse(JSON.stringify(DEFAULT_CAMERAS)),
+      rules: JSON.parse(JSON.stringify(DEFAULT_RULES)),
+      meta: Object.assign({}, RULES_META),
+    },
+    jj: {
+      cfgs: { labelCN: JJJ_LABEL_CN, labelColor: JJJ_LABEL_COLOR, stateLabels: [], areaMin: 5e-05, yolo: JJJ_YOLO_CLASS_MAP, txt: ['.txt'] },
+      cameras: JJJ_CAMERAS,
+      rules: JJJ_RULES,
+      meta: JJJ_RULES_META,
+    },
+  };
+  function swapInto(target, src) {
+    Object.keys(target).forEach(k => { delete target[k]; });
+    Object.keys(src).forEach(k => { target[k] = src[k]; });
+  }
+  function setMode(mode) {
+    MODE = mode === 'jj' ? 'jj' : 'yj';
+    const P = MODE_SNAP[MODE];
+    C.LABEL_CN = P.cfgs.labelCN;
+    C.LABEL_COLOR = P.cfgs.labelColor;
+    C.STATE_LABELS = P.cfgs.stateLabels;
+    C.AREA_MIN_RATIO = P.cfgs.areaMin;
+    C.YOLO_CLASS_MAP = P.cfgs.yolo;
+    C.TXT_EXTS = P.cfgs.txt;
+    swapInto(DEFAULT_CAMERAS, P.cameras);
+    swapInto(DEFAULT_RULES, JSON.parse(JSON.stringify(P.rules)));
+    swapInto(RULES_META, P.meta);
+    return MODE;
+  }
+  const getMode = () => MODE;
+
   /* ---------- 数值工具：round / 格式化按 Python 语义实现 ---------- */
   function pyRound(x, nd = 0) {
     if (!isFinite(x)) return x;
@@ -1000,7 +1101,8 @@ const YJJ = (() => {
     }
     return (h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).slice(0, 12);
   }
-  const fid = (frameKey, idx, rule) => hashId(frameKey + '|' + idx + '|' + rule);
+  // 近机位原程序用 md5(帧|idx|规则|序号)，这里同样把序号拼进哈希，避免同帧同规则多条 finding 撞 id
+  const fid = (frameKey, idx, rule, seq) => hashId(frameKey + '|' + idx + '|' + rule + (seq === undefined ? '' : '|' + seq));
 
   /* ---------- 几何 ---------- */
   const bbox = s => {
@@ -1054,7 +1156,15 @@ const YJJ = (() => {
   }
   function detectStation(text) {
     const m = STATION_RE.exec(String(text || ''));
-    return m ? `${m[1]} 号机位` : '';
+    if (!m) return '';
+    return MODE === 'jj' ? `${m[1]}号机位` : `${m[1]} 号机位`;
+  }
+  /* 机位画像键：近机位按「机位-视角」标定阈值，如「4号机位-rear」 */
+  const profileKey = (station, camera) => (station ? `${station}-${camera}` : camera);
+  function cameraOf(key) {
+    const k = String(key || '');
+    const tail = k.includes('-') ? k.slice(k.lastIndexOf('-') + 1) : k;
+    return (tail === 'rear' || tail === 'side' || tail === 'unknown') ? tail : 'unknown';
   }
   function parseFrameNo(stem) {
     const m = NAME_RE.exec(stem);
@@ -1067,8 +1177,9 @@ const YJJ = (() => {
 
   /* ---------- RuleSet ---------- */
   class RuleSet {
-    constructor(camera, labels, thresholds, windows, rules) {
+    constructor(camera, labels, thresholds, windows, rules, profile) {
       this.camera = camera;
+      this.profile = profile || null;   // 近机位：命中的画像键（如 4号机位-rear）；远机位为 null
       this.labels = Array.from(labels || []);
       this.thresholds = thresholds || {};
       this.windows = windows || {};
@@ -1081,18 +1192,31 @@ const YJJ = (() => {
     color(label) { return C.LABEL_COLOR[label] || C.FALLBACK_COLOR; }
     toDict() { return { schema:1, camera:this.camera, labels:this.labels, thresholds:this.thresholds, windows:this.windows, rules:this.rules }; }
   }
-  function getRuleset(camera, overrides) {
-    const cam = DEFAULT_CAMERAS[camera] ? camera : 'unknown';
-    const cfg = DEFAULT_CAMERAS[cam];
+  function getRuleset(key, overrides) {
+    let cam, prof = null;
+    if (MODE === 'jj') {
+      // key 是画像键（4号机位-rear）或通用视角（rear/side/unknown）；标定过的画像优先，否则退到通用视角
+      cam = cameraOf(key);
+      prof = DEFAULT_CAMERAS[key] ? key : (DEFAULT_CAMERAS[cam] ? cam : 'unknown');
+    } else {
+      cam = DEFAULT_CAMERAS[key] ? key : 'unknown';
+    }
+    const cfg = DEFAULT_CAMERAS[prof || cam];
     const rules = JSON.parse(JSON.stringify(overrides && overrides.rules ? overrides.rules : DEFAULT_RULES));
     const thresholds = overrides && overrides.thresholds ? overrides.thresholds : cfg.thresholds;
     const windows = overrides && overrides.windows ? overrides.windows : cfg.windows;
     const labels = overrides && overrides.labels ? overrides.labels : cfg.labels;
-    return new RuleSet(cam, labels, JSON.parse(JSON.stringify(thresholds)), JSON.parse(JSON.stringify(windows)), rules);
+    return new RuleSet(cam, labels, JSON.parse(JSON.stringify(thresholds)), JSON.parse(JSON.stringify(windows)), rules, prof);
   }
 
   /* ---------- 数据集扫描 ----------
      entries: [{path, size?, text():Promise<string>}]  —— 浏览器里由 File 适配 */
+  const SPLIT_RE = /(?:^|[/\\])(train|test|val|valid)(?:[/\\]|$)/i;
+  function detectSplit(pathText) {
+    const m = SPLIT_RE.exec(String(pathText || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+
   async function buildDataset(entries, opts = {}) {
     const byKey = new Map();
     let topDir = '';
@@ -1103,35 +1227,77 @@ const YJJ = (() => {
       const dot = p.lastIndexOf('.');
       if (dot <= p.lastIndexOf('/')) continue;
       const ext = p.slice(dot).toLowerCase();
-      const isImg = C.IMAGE_EXTS.includes(ext), isAnn = C.ANNOT_EXTS.includes(ext);
-      if (!isImg && !isAnn) continue;
+      const isImg = C.IMAGE_EXTS.includes(ext), isAnn = C.ANNOT_EXTS.includes(ext), isTxt = C.TXT_EXTS.includes(ext);
+      if (!isImg && !isAnn && !isTxt) continue;
       const key = p.slice(0, dot).toLowerCase();
       let rec = byKey.get(key);
-      if (!rec) { rec = { image:null, annot:null, stem:stemOf(p), dir:dirOf(p), entry:null }; byKey.set(key, rec); }
+      if (!rec) { rec = { image:null, annot:null, txt:null, stem:stemOf(p), dir:dirOf(p) }; byKey.set(key, rec); }
       if (isImg) { rec.image = p; rec.imgEntry = e; }
-      else { rec.annot = p; rec.annEntry = e; }
+      else if (isAnn) { rec.annot = p; rec.annEntry = e; }
+      else { rec.txt = p; rec.txtEntry = e; }
     }
     const keys = Array.from(byKey.keys()).sort();
     const frames = [];
+    const rootName = opts.rootName || topDir;
+    const camera = opts.camera || detectCamera(rootName);
+    const station = opts.station !== undefined ? opts.station : detectStation(rootName);
     keys.forEach((key, i) => {
       const rec = byKey.get(key);
       const no = parseFrameNo(rec.stem) ?? (1000000 + i);
-      frames.push({ no, stem:rec.stem, image:rec.image, annot:rec.annot,
+      frames.push({ no, stem:rec.stem, image:rec.image, annot:rec.annot, txt:rec.txt,
                     time_text:parseTimeText(rec.stem), order:i,
-                    imgEntry:rec.imgEntry || null, annEntry:rec.annEntry || null });
+                    split:detectSplit(rec.dir), station:station || detectStation(rec.dir),
+                    imgEntry:rec.imgEntry || null, annEntry:rec.annEntry || null, txtEntry:rec.txtEntry || null });
     });
     frames.sort((a, b) => (a.no - b.no) || (a.stem < b.stem ? -1 : a.stem > b.stem ? 1 : 0));
+    const hasTxt = frames.some(f => !!f.txt);
     const ds = {
-      root: opts.rootName || topDir,
-      camera: opts.camera || detectCamera(opts.rootName || topDir),
-      station: detectStation(opts.rootName || topDir),
+      root: rootName,
+      camera,
+      station,
+      profile: profileKey(station, camera),
       frames,
       orphan_json: frames.filter(f => f.annot && !f.image).map(f => f.annot),
       orphan_image: frames.filter(f => f.image && !f.annot).map(f => f.image),
+      orphan_txt: frames.filter(f => f.txt && !f.annot).map(f => f.txt),
+      has_txt: hasTxt, txt_mode: hasTxt,
       parse_errors: [],
-      _annot: new Map(), _size: new Map(),
+      _annot: new Map(), _size: new Map(), _txt: new Map(),
     };
     return ds;
+  }
+
+  /* YOLO .txt 读取：每行 cls cx cy w h；空行跳过；缺列或数值非法整份判为不可解析（返回 null） */
+  const YOLO_NUM_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+  function yoloFloat(tok) {
+    if (/^[+-]?nan$/i.test(tok)) return NaN;
+    if (/^[+-]?inf(inity)?$/i.test(tok)) return tok[0] === '-' ? -Infinity : Infinity;
+    if (!YOLO_NUM_RE.test(tok)) return undefined;
+    return Number(tok);
+  }
+  async function loadYoloTxt(ds, frame) {
+    if (!frame || !frame.txt) return null;
+    if (ds._txt.has(frame.txt)) return ds._txt.get(frame.txt);
+    let rows = null;
+    try {
+      const text = await frame.txtEntry.text();
+      rows = [];
+      let ok = true;
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        const parts = line.split(/\s+/);
+        if (parts.length < 5) { ok = false; break; }
+        const vals = [yoloFloat(parts[0]), yoloFloat(parts[1]), yoloFloat(parts[2]), yoloFloat(parts[3]), yoloFloat(parts[4])];
+        if (vals.some(v => v === undefined)) { ok = false; break; }
+        const fcls = vals[0];
+        if (!isFinite(fcls)) { ok = false; break; }   // int(nan) / int(inf) 在原程序里会抛错
+        rows.push({ cls: Math.trunc(fcls), cx: vals[1], cy: vals[2], w: vals[3], h: vals[4], raw: line });
+      }
+      if (!ok) rows = null;
+    } catch (_) { rows = null; }
+    ds._txt.set(frame.txt, rows);
+    return rows;
   }
 
   /* 图片尺寸：直接解析文件头，不解码整图（快） */
@@ -1205,7 +1371,7 @@ const YJJ = (() => {
 
     _add(frame, frameKey, rule, level, msg, opt = {}) {
       const f = {
-        fid: fid(frameKey, opt.idx, rule),
+        fid: fid(frameKey, opt.idx, rule, MODE === 'jj' ? this.findings.length : undefined),
         rule, level, level_cn: C.LEVEL_TEXT[level],
         msg,
         frame_no: frame ? frame.no : null,
@@ -1246,6 +1412,13 @@ const YJJ = (() => {
           '有图片但没有同名 JSON，等于未标注',
           { actual: basename(p), threshold: '需一对一配对' });
       }
+      if (MODE === 'jj') {
+        for (const p of (ds.orphan_txt || [])) {
+          this._add(null, basename(p), 'L1-08', 'warning',
+            '有 YOLO .txt 但没有同名标注 JSON，训练数据不成套',
+            { actual: basename(p), threshold: '需同名 JSON' });
+        }
+      }
 
       for (let i = 0; i < ds.frames.length; i++) {
         const f = ds.frames[i];
@@ -1264,6 +1437,7 @@ const YJJ = (() => {
           this.frameState.set(key, { frame_no: f.no, critical:0, warning:0, info:0, findings:[] });
         }
         await this._checkMeta(f, key, data || {});
+        if (ds.has_txt) { await loadYoloTxt(ds, f); this._checkYoloTxt(f, key, data || {}, shapes); }
         if (!shapes.length) {
           this._add(f, key, 'L2-01', 'warning', '该帧没有任何标注框（空标注）',
             { actual: 0, threshold: '≥1 个目标框' });
@@ -1416,14 +1590,16 @@ const YJJ = (() => {
           }
         }
 
-        // L3-03 面积占比
+        // L3-03 面积占比（阈值可由规则参数覆盖：近机位各机位面积下限不同）
         if (rs.on('L3-03') && W && H) {
           const ratio = areaOf([x1, y1, x2, y2]) / parseFloat(W * H);
-          if (ratio < C.AREA_MIN_RATIO || ratio > C.AREA_MAX_RATIO) {
+          const minR = parseFloat(rs.param('L3-03', 'min_ratio', C.AREA_MIN_RATIO));
+          const maxR = parseFloat(rs.param('L3-03', 'max_ratio', C.AREA_MAX_RATIO));
+          if (ratio < minR || ratio > maxR) {
             this._add(f, key, 'L3-03', 'warning',
               `框面积占画面 ${pyFixed(ratio * 100, 2)}%，超出合理范围`,
               { idx, label, actual: `${pyFixed(ratio * 100, 2)}%`,
-                threshold: `${pyFixed(C.AREA_MIN_RATIO * 100, 2)}%~${pyFixed(C.AREA_MAX_RATIO * 100, 0)}%` });
+                threshold: `${pyFixed(minR * 100, MODE === 'jj' ? 3 : 2)}%~${pyFixed(maxR * 100, 0)}%` });
           }
         }
 
@@ -1437,6 +1613,86 @@ const YJJ = (() => {
       }
 
       return { idx, label, bbox: [x1, y1, x2, y2], score: s ? s.score : undefined };
+    }
+
+    /* L1-08 近机位特有：核验同名 .txt 与 JSON 是否成套、同类、同坐标。
+       .txt 为数据集级可选：has_txt=False 时整条规则跳过（不在纯 JSON 数据集上报缺漏）。
+       判坐标用「四坐标最大偏差 ≤ coord_tol」而不是纯 IoU：贴画面右边界的框在归一化反算时
+       会差 1px，纯 IoU 判据会误报 */
+    _checkYoloTxt(f, key, data, shapes) {
+      const rs = this.rs;
+      if (!rs.on('L1-08') || !this.ds.has_txt) return;
+      if (!f.txt) {
+        this._add(f, key, 'L1-08', 'warning', '该帧有标注 JSON 但缺少同名 YOLO .txt，训练数据不成套',
+          { actual: '无 .txt', threshold: '需同名 .txt' });
+        return;
+      }
+      const rows = this.ds._txt.get(f.txt);
+      if (rows === null || rows === undefined) {
+        this._add(f, key, 'L1-08', 'critical', 'YOLO .txt 解析失败（每行应为 cls cx cy w h 五列归一化数值）',
+          { actual: basename(f.txt), threshold: '5 列数值' });
+        return;
+      }
+      let W = parseFloat(data.imageWidth || C.DEFAULT_IMAGE_SIZE[0]);
+      let H = parseFloat(data.imageHeight || C.DEFAULT_IMAGE_SIZE[1]);
+      const size = f.image ? this.ds._size.get(f.image) : null;
+      if (size) { W = parseFloat(size[0]); H = parseFloat(size[1]); }
+
+      const yboxes = rows.map(r => [
+        (r.cx - r.w / 2) * W, (r.cy - r.h / 2) * H,
+        (r.cx + r.w / 2) * W, (r.cy + r.h / 2) * H,
+      ]);
+      const clsDesc = Object.keys(C.YOLO_CLASS_MAP).map(Number).sort((a, b) => a - b)
+        .map(k => `${k}=${C.YOLO_CLASS_MAP[k]}`).join('/');
+      for (let i = 0; i < rows.length; i++) {
+        const cls = rows[i].cls;
+        if (C.YOLO_CLASS_MAP[cls] === undefined) {
+          this._add(f, key, 'L1-08', 'critical', `YOLO .txt 第 ${i + 1} 行类别 ID ${cls} 不在类别映射表中`,
+            { idx: i, actual: cls, threshold: clsDesc });
+        }
+      }
+      if (rows.length !== shapes.length) {
+        this._add(f, key, 'L1-08', 'critical', `框数不一致：标注 JSON 有 ${shapes.length} 个框，.txt 有 ${rows.length} 行`,
+          { actual: `JSON ${shapes.length} / txt ${rows.length}`, threshold: '数量相等' });
+      }
+      const valid = shapes.filter(s => s && ((s.points && s.points.length) || 0) === 4);
+      const jboxes = valid.map(s => bbox(s));
+      const pairs = [];
+      for (let j = 0; j < jboxes.length; j++) {
+        for (let k = 0; k < yboxes.length; k++) pairs.push([iou(jboxes[j], yboxes[k]), j, k]);
+      }
+      pairs.sort((a, b) => b[0] - a[0]);
+      const coordTol = parseFloat(rs.param('L1-08', 'coord_tol', 3.0));
+      const matchIou = parseFloat(rs.param('L1-08', 'match_iou', 0.5));
+      const usedJ = new Set(), usedY = new Set();
+      for (const [v, j, k] of pairs) {
+        if (usedJ.has(j) || usedY.has(k) || v < matchIou) continue;
+        usedJ.add(j); usedY.add(k);
+        const lab = valid[j].label !== undefined ? valid[j].label : '';
+        const mapped = C.YOLO_CLASS_MAP[rows[k].cls];
+        if (mapped && lab !== mapped) {
+          this._add(f, key, 'L1-08', 'critical',
+            `类别不一致：JSON 标「${C.LABEL_CN[lab] || lab}」，.txt 类别 ID ${rows[k].cls} 对应「${C.LABEL_CN[mapped] || mapped}」`,
+            { idx: j, label: lab, actual: lab, threshold: mapped });
+        }
+        const a = jboxes[j], b = yboxes[k];
+        const dev = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]), Math.abs(a[3] - b[3]));
+        if (dev > coordTol) {
+          this._add(f, key, 'L1-08', 'warning', `坐标不一致：.txt 反算框与 JSON 框最大偏差 ${dev.toFixed(1)}px`,
+            { idx: j, label: lab, actual: `${dev.toFixed(1)}px`, threshold: `≤ ${Number.isInteger(coordTol) ? coordTol.toFixed(1) : coordTol}px` });
+        }
+      }
+      for (let j = 0; j < jboxes.length; j++) {
+        if (usedJ.has(j)) continue;
+        this._add(f, key, 'L1-08', 'critical', 'JSON 中有标注框，但 .txt 找不到对应行（疑似漏导出）',
+          { idx: j, label: valid[j].label, actual: '无对应行', threshold: '一对一匹配' });
+      }
+      for (let k = 0; k < rows.length; k++) {
+        if (usedY.has(k)) continue;
+        const mapped = C.YOLO_CLASS_MAP[rows[k].cls];
+        this._add(f, key, 'L1-08', 'critical', '.txt 中有标注行，但 JSON 找不到对应框（疑似多导出）',
+          { idx: k, label: mapped, actual: '无对应框', threshold: '一对一匹配' });
+      }
     }
 
     _checkRelations(f, key, items) {
@@ -1614,6 +1870,7 @@ const YJJ = (() => {
       Array.from(labelCnt.entries()).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => byLabel[k] = v);
       return {
         root: this.ds.root, camera: this.rs.camera,
+        profile: this.rs.profile, station: this.ds.station,
         camera_cn: C.CAMERA_CN[this.rs.camera] || this.rs.camera,
         frame_count: this.ds.frames.length,
         checked_frames: totalFrames,
@@ -1742,6 +1999,7 @@ const YJJ = (() => {
   return { C, DEFAULT_CAMERAS, DEFAULT_RULES, RULES_META, RuleSet, getRuleset, Checker,
            buildDataset, readAnnotation, imageSize, collectBaseline, suggestFromStats,
            detectCamera, detectStation, parseFrameNo, parseTimeText,
+           detectSplit, loadYoloTxt, profileKey, cameraOf, setMode, getMode,
            bbox, areaOf, center, iou, touchesEdge, percentile, median,
            pyRound, pyFixed, basename, stemOf, fid, hashId, sizeFromHeader };
 })();
@@ -1758,7 +2016,13 @@ const { C, RULES_META, DEFAULT_RULES, DEFAULT_CAMERAS, getRuleset, Checker, buil
 
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const LS = { theme:'yjj.theme.v2', ignored:'yjj.ignored', rules:'yjj.rules.', frameCap:'yjj.frameCap' };
+const LS = { theme:'yjj.theme.v2', ignored:'yjj.ignored', rules:'yjj.rules.', frameCap:'yjj.frameCap', mode:'yjj.mode.v1' };
+
+const MODE_NAME = { yj:'远机位', jj:'近机位' };
+const TOOL_NAME = () => curMode() === 'jj' ? 'JJJCheck 本地版' : 'YJJCheck 本地版';
+const curMode = () => YJJ.getMode();
+// 启动时按上次选择初始化引擎模式（C / RULES_META / DEFAULT_* 原地切换，解构引用仍有效）
+try { YJJ.setMode(localStorage.getItem(LS.mode) === 'jj' ? 'jj' : 'yj'); } catch (_) { YJJ.setMode('yj'); }
 
 const S = {
   ds:null, rs:null, res:null, rootName:'',
@@ -1831,18 +2095,120 @@ function loadIgnored() {
 function saveIgnored() {
   localStorage.setItem(LS.ignored, JSON.stringify(Array.from(S.ignored)));
 }
+function lsRuleKey(camera) {
+  // 远机位沿用原键名（yjj.rules.<视角>），近机位加 jj. 前缀避免与远机位配置串用
+  return LS.rules + (curMode() === 'jj' ? 'jj.' : '') + camera;
+}
 function loadOverrides(camera) {
-  try { return JSON.parse(localStorage.getItem(LS.rules + camera) || 'null') || null; }
+  try { return JSON.parse(localStorage.getItem(lsRuleKey(camera)) || 'null') || null; }
   catch (_) { return null; }
 }
 function saveOverrides(camera, ov) {
-  if (!ov) localStorage.removeItem(LS.rules + camera);
-  else localStorage.setItem(LS.rules + camera, JSON.stringify(ov));
+  const k = lsRuleKey(camera);
+  try {
+    if (!ov) localStorage.removeItem(k);
+    else localStorage.setItem(k, JSON.stringify(ov));
+  } catch (_) {}
 }
+/* 当前生效的规则键：
+   远机位 = 视角（rear/side/unknown）；近机位 = 机位画像键（如 4号机位-rear），可手动指定 */
+function ruleKey() {
+  if (curMode() === 'jj') {
+    if (S.camOverride) return S.camOverride;
+    if (S.ds) return S.ds.profile || 'unknown';
+    return 'unknown';
+  }
+  return S.camOverride || (S.ds ? S.ds.camera : 'unknown');
+}
+function baseCamCfg(key) {
+  if (DEFAULT_CAMERAS[key]) return DEFAULT_CAMERAS[key];
+  if (curMode() === 'jj') {
+    const c = YJJ.cameraOf ? YJJ.cameraOf(key) : 'unknown';
+    return DEFAULT_CAMERAS[c] || DEFAULT_CAMERAS.unknown;
+  }
+  return DEFAULT_CAMERAS.unknown;
+}
+function camLabel(key) {
+  if (!key) return '未知';
+  if (curMode() === 'jj') {
+    if (String(key).indexOf('-') < 0 && C.CAMERA_CN[key]) return C.CAMERA_CN[key];
+    return String(key);
+  }
+  return C.CAMERA_CN[key] || key;
+}
+function resCamLabel() {
+  if (!S.res) return '';
+  if (curMode() === 'jj') return S.res.profile || S.res.camera_cn || S.res.camera;
+  return S.res.camera_cn || resCamLabelFallback();
+}
+function resCamLabelFallback() { return C.CAMERA_CN[S.res.camera] || S.res.camera; }
 function buildRuleset() {
-  const cam = S.camOverride || (S.ds ? S.ds.camera : 'unknown');
-  const ov = loadOverrides(cam);
-  return getRuleset(cam, ov);
+  const k = ruleKey();
+  const ov = loadOverrides(k);
+  return getRuleset(k, ov);
+}
+
+/* ---------------- 模式切换 UI ---------------- */
+function renderModeUI() {
+  const mode = curMode();
+  $('#modeSel').value = mode;
+  const sub = $('#brandSub');
+  if (sub) sub.textContent = S.ds ? `${MODE_NAME[mode]} · ${S.rootName} · ${S.ds.frames.length} 帧` : `数据不出本机 · ${MODE_NAME[mode]}`;
+  const hint = $('#dzHint');
+  if (hint) hint.innerHTML = mode === 'jj'
+    ? `<b>目录结构</b><span>图片（jpg / png / bmp）、同名 LabelMe 标注（json）与同名 YOLO 标注（txt，可选）放在同一目录，可递归子目录</span>
+        <b>文件名</b><span>建议 <code>cam_03364_10-00-04-120.jpg</code>，工具用 <code>_NNNNN_hh-mm-ss-mmm</code> 提取帧号与时间码</span>
+        <b>机位</b><span>目录名含「N号机位」自动匹配画像（如 4号机位-rear），含「后枪机 / 后视」「旁枪机 / 侧视」判视角，<span class="nw">识别不到可在上方手动选</span></span>
+        <b>YOLO 核验</b><span>L1-08 核对同名 .txt 与 JSON 是否成套、同类、同坐标；<span class="nw">整个数据集没有 .txt 时自动跳过</span></span>
+        <b>只读</b><span>不修改、不上传任何文件；忽略清单存在浏览器本地</span>`
+    : `<b>目录结构</b><span>图片（jpg / png / bmp）与同名 LabelMe 标注（json）放在同一目录，可递归子目录</span>
+        <b>文件名</b><span>建议 <code>cam_03364_10-00-04-120.jpg</code>，工具用 <code>_NNNNN_hh-mm-ss-mmm</code> 提取帧号与时间码</span>
+        <b>视角</b><span>目录名含「后枪机 / 后视」判为后枪机，含「旁枪机 / 侧枪机 / 侧视」判为旁枪机，<span class="nw">识别不到按未知视角</span></span>
+        <b>只读</b><span>不修改、不上传任何文件；忽略清单存在浏览器本地</span>`;
+  const rh = $('#ruleHint');
+  if (rh) rh.textContent = mode === 'jj'
+    ? '阈值来自该机位画像（机位-视角）的基线标定；改动即时生效并保存在本机浏览器。'
+    : '阈值来自该视角的基线标定；改动即时生效并保存在本机浏览器。';
+}
+function renderCamSelect() {
+  const sel = $('#camSel');
+  if (!sel) return;
+  const mode = curMode();
+  const opts = mode === 'jj'
+    ? [['', '机位画像：自动']].concat(Object.keys(DEFAULT_CAMERAS).map(k => [k, k]))
+    : [['', '视角：自动'], ['rear', '后枪机'], ['side', '旁枪机'], ['unknown', '未知视角']];
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  sel.title = mode === 'jj' ? '手动选择机位画像（机位-视角）' : '手动切换视角';
+  $('#camBadge').title = mode === 'jj' ? '机位画像由目录名推断，可手动切换' : '视角由目录名推断，可手动切换';
+  sel.value = S.camOverride || '';
+}
+function resetToEmpty() {
+  S.urls.forEach(u => URL.revokeObjectURL(u)); S.urls.clear();
+  S.thumbs.forEach(u => URL.revokeObjectURL(u)); S.thumbs.clear();
+  closeDrawer();
+  S.ds = null; S.rs = null; S.res = null; S.sel = null; S.highlight = null;
+  S.rootName = ''; S.camOverride = ''; S.dropWarn = []; S.dropDiag = null;
+  S.frameMode = 'all'; S.frameQ = ''; S.frameShown = 0; S.q = ''; S.ruleFilter = '';
+  S.warnedUnknown = false; S._warnedKey = '';
+  $('#work').classList.add('hide');
+  $('#emptyView').classList.remove('hide');
+  document.body.classList.add('is-empty');
+  $('#camBadge').classList.add('hide');
+  $('#camSel').classList.add('hide'); $('#camSel').classList.remove('need');
+  $('#btnRun').disabled = true; $('#runTxt').textContent = '开始检测';
+  const sel = $('#ruleSel'); if (sel) { sel.dataset.sig = ''; sel.value = ''; }
+  const fq = $('#fq'); if (fq) fq.value = '';
+  renderCamSelect();
+}
+function switchMode(mode) {
+  mode = mode === 'jj' ? 'jj' : 'yj';
+  if (mode === curMode()) return;
+  YJJ.setMode(mode);
+  try { localStorage.setItem(LS.mode, mode); } catch (_) {}
+  resetToEmpty();
+  renderModeUI();
+  renderCamSelect();
+  toast(`已切换为${MODE_NAME[mode]}模式，请选择数据集`, 2600);
 }
 
 /* ---------------- 打开数据集 ---------------- */
@@ -2175,6 +2541,8 @@ async function openFiles(files, warn, diag) {
     if (!ds.frames.length) { toast('没有识别到可用的帧（图片/JSON）'); return; }
     const nImg = ds.frames.filter(f => f.image).length;
     const nAnn = ds.frames.filter(f => f.annot).length;
+    const nTxt = ds.frames.filter(f => f.txt).length;
+    const jj = curMode() === 'jj';
 
     // 清理旧的 objectURL
     S.urls.forEach(u => URL.revokeObjectURL(u)); S.urls.clear();
@@ -2192,22 +2560,24 @@ async function openFiles(files, warn, diag) {
     document.body.classList.remove('is-empty');
     $('#camBadge').classList.remove('hide');
     $('#camSel').classList.remove('hide');
-    $('#camSel').value = S.camOverride;
+    renderCamSelect();
+    $('#camSel').value = S.camOverride || '';
     $('#btnRun').disabled = false;
     updateCamBadge();
-    $('#brandSub').textContent = `${S.rootName} · ${ds.frames.length} 帧`;
+    $('#brandSub').textContent = `${MODE_NAME[curMode()]} · ${S.rootName} · ${ds.frames.length} 帧`;
     renderEmptyCards();
     renderDatasetTab();
     renderRuleList();
     renderFrames();
     switchTab('findings');
     const warnTip = S.dropWarn.length ? `；另有 ${S.dropWarn.length} 个位置没读出来（见数据集页签）` : '';
+    const txtTip = jj ? (nTxt ? ` · 含 YOLO .txt ${nTxt} 份` : '（未发现 YOLO .txt，L1-08 将跳过）') : '';
     if (nImg && !nAnn) {
-      toast(`已载入 ${nImg} 张图片，但没有读到同名 JSON；若标注文件确实在同一目录，请改用「选择数据集」重选一次${warnTip}`, 7000);
+      toast(`已载入 ${nImg} 张图片，但没有读到同名 JSON；若标注文件确实在同一目录，请改用「选择数据集」重选一次${txtTip}${warnTip}`, 7000);
     } else if (nAnn < nImg) {
-      toast(`已载入 ${ds.frames.length} 帧，其中 ${nImg - nAnn} 张图缺同名 JSON${warnTip}`, 6000);
+      toast(`已载入 ${ds.frames.length} 帧，其中 ${nImg - nAnn} 张图缺同名 JSON${txtTip}${warnTip}`, 6000);
     } else {
-      toast(`已载入 ${ds.frames.length} 帧，点「开始检测」${warnTip}`, S.dropWarn.length ? 4500 : 2200);
+      toast(`已载入 ${ds.frames.length} 帧${txtTip}，点「开始检测」${warnTip}`, S.dropWarn.length ? 4500 : 2600);
     }
   } catch (err) {
     console.error(err);
@@ -2224,20 +2594,44 @@ $('#camSel').onchange = async e => {
   updateCamBadge();
   renderRuleList();
   if (S.res) await runCheck();
-  else { renderDatasetTab(); }
+  else { renderEmptyCards(); renderDatasetTab(); }
 };
 function updateCamBadge() {
-  const cam = S.rs ? S.rs.camera : 'unknown';
-  $('#camText').textContent = C.CAMERA_CN[cam] || cam;
-  $('#camBadge').className = 'chip ' + (cam === 'rear' ? 'on' : '');
-  $('#camBadge').style.opacity = cam === 'unknown' ? .75 : 1;
+  const mode = curMode();
+  const want = ruleKey();
+  let text, active = false, needManual = false;
+  if (mode === 'jj') {
+    const prof = S.rs ? S.rs.profile : (DEFAULT_CAMERAS[want] ? want : (cameraOfSafe(want) || ''));
+    if (DEFAULT_CAMERAS[want]) {
+      text = String(want).includes('-') ? want : camLabel(want);
+      active = String(want).includes('-');
+    } else {
+      text = `${want} → ${camLabel(prof)}`;
+      needManual = true;
+    }
+  } else {
+    const cam = S.rs ? S.rs.camera : 'unknown';
+    text = C.CAMERA_CN[cam] || cam;
+    active = cam === 'rear';
+    needManual = cam === 'unknown';
+  }
+  $('#camText').textContent = text;
+  $('#camBadge').className = 'chip ' + (active ? 'on' : '');
+  $('#camBadge').style.opacity = needManual ? .75 : 1;
   // 手机端拿不到目录名，推断不出机位时给出明确指引
   const sel = $('#camSel');
-  sel.classList.toggle('need', !!S.ds && cam === 'unknown');
-  if (S.ds && cam === 'unknown' && !S.warnedUnknown) {
-    S.warnedUnknown = true;
-    toast('未能从文件名识别机位，请在上方手动选择视角');
+  sel.classList.toggle('need', !!S.ds && needManual);
+  const sig = mode + ':' + want;
+  if (S.ds && needManual && S._warnedKey !== sig) {
+    S._warnedKey = sig;
+    if (mode === 'jj') toast(`机位画像「${want}」未单独标定，暂按通用视角「${camLabel(prof)}」阈值检查，可在上方手动选择画像`, 4200);
+    else toast('未能从文件名识别机位，请在上方手动选择视角');
   }
+}
+function cameraOfSafe(key) {
+  const k = String(key || '');
+  const tail = k.includes('-') ? k.slice(k.lastIndexOf('-') + 1) : k;
+  return (tail === 'rear' || tail === 'side' || tail === 'unknown') ? tail : 'unknown';
 }
 
 function setBusy(b, label) {
@@ -2277,9 +2671,14 @@ async function runCheck() {
 
 /* ---------------- 渲染：概览卡片 ---------------- */
 function renderEmptyCards() {
+  const jj = curMode() === 'jj';
+  const nTxt = S.ds.frames.filter(f => f.txt).length;
+  const camCard = jj
+    ? `<div class="card m"><span>机位画像</span><b style="font-size:15px">${esc(ruleKey())}</b><i>${esc(S.ds.station || '未识别机位')} · ${nTxt ? 'YOLO txt ' + nTxt + ' 份' : '无 .txt（L1-08 跳过）'}</i></div>`
+    : `<div class="card m"><span>视角</span><b style="font-size:17px">${C.CAMERA_CN[S.ds.camera] || '未知'}</b><i>${S.ds.station || '未识别机位'}</i></div>`;
   $('#cards').innerHTML = `
-    <div class="card"><span>帧数</span><b>${S.ds.frames.length}</b><i>图片 ${S.ds.frames.filter(f => f.image).length} · 标注 ${S.ds.frames.filter(f => f.annot).length}</i></div>
-    <div class="card m"><span>视角</span><b style="font-size:17px">${C.CAMERA_CN[S.ds.camera] || '未知'}</b><i>${S.ds.station || '未识别机位'}</i></div>
+    <div class="card"><span>帧数</span><b>${S.ds.frames.length}</b><i>图片 ${S.ds.frames.filter(f => f.image).length} · 标注 ${S.ds.frames.filter(f => f.annot).length}${jj ? ' · txt ' + nTxt : ''}</i></div>
+    ${camCard}
     <div class="card"><span>状态</span><b style="font-size:17px">待检测</b><i>点右上角「开始检测」</i></div>`;
 }
 
@@ -2291,7 +2690,7 @@ function renderCards() {
     <div class="card w"><span>警告</span><b>${s.warning}</b><i>${s.frames_warning} 帧待复核</i></div>
     <div class="card m"><span>提示</span><b>${s.info}</b><i>不阻断交付</i></div>
     <div class="card o"><span>通过率</span><b>${s.pass_rate}%</b><i>${s.frames_ok}/${S.res.checked_frames} 帧无问题</i></div>
-    <div class="card"><span>耗时</span><b>${S.res.elapsed}<small style="font-size:12px">s</small></b><i>${S.res.camera_cn}</i></div>`;
+    <div class="card"><span>耗时</span><b>${S.res.elapsed}<small style="font-size:12px">s</small></b><i>${esc(resCamLabel())}</i></div>`;
 }
 
 /* ---------------- 渲染：全部 ---------------- */
@@ -2411,7 +2810,7 @@ function renderFrames() {
       <div class="fthumb" data-img="${esc(f.image || '')}">
         ${f.image ? '<span class="noimg">载入中…</span>' : '<span class="noimg">缺图片</span>'}
       </div>
-      <div class="fmeta"><span class="no">#${f.no}</span><span class="dots">${dots}</span></div>
+      <div class="fmeta"><span class="no">#${f.no}${curMode() === 'jj' ? (f.txt ? ' <span class="muted" style="font-weight:400">txt</span>' : '') : ''}</span><span class="dots">${dots}</span></div>
     </div>`;
   }).join('') || `<div class="empty-row" style="grid-column:1/-1">没有匹配的帧</div>`;
 
@@ -2447,23 +2846,25 @@ $('#fq').oninput = e => { S.frameQ = e.target.value; S.frameShown = 0; renderFra
 
 /* ---------------- 渲染：规则与阈值 ---------------- */
 function currentOverridesForEdit() {
-  const cam = S.camOverride || (S.ds ? S.ds.camera : 'unknown');
+  const cam = ruleKey();
+  const cfg = baseCamCfg(cam);
   const ov = loadOverrides(cam) || {};
   ov.rules = ov.rules || JSON.parse(JSON.stringify(DEFAULT_RULES));
-  ov.thresholds = ov.thresholds || JSON.parse(JSON.stringify((DEFAULT_CAMERAS[cam] || DEFAULT_CAMERAS.unknown).thresholds));
-  ov.windows = ov.windows || JSON.parse(JSON.stringify((DEFAULT_CAMERAS[cam] || DEFAULT_CAMERAS.unknown).windows));
-  ov.labels = ov.labels || (DEFAULT_CAMERAS[cam] || DEFAULT_CAMERAS.unknown).labels.slice();
+  ov.thresholds = ov.thresholds || JSON.parse(JSON.stringify(cfg.thresholds));
+  ov.windows = ov.windows || JSON.parse(JSON.stringify(cfg.windows));
+  ov.labels = ov.labels || cfg.labels.slice();
   return ov;
 }
 function commitOverrides(ov) {
-  const cam = S.camOverride || (S.ds ? S.ds.camera : 'unknown');
+  const cam = ruleKey();
   saveOverrides(cam, ov);
   S.rs = buildRuleset();
   if (S.res) runCheck();   // 参数变了立刻重跑（注释：数据已缓存，很快）
 }
 
 function renderRuleList() {
-  const cam = S.camOverride || (S.ds ? S.ds.camera : 'unknown');
+  const cam = ruleKey();
+  const jj = curMode() === 'jj';
   const ov = currentOverridesForEdit();
   const rules = ov.rules;
   const groups = [
@@ -2493,7 +2894,7 @@ function renderRuleList() {
   const th = ov.thresholds, labels = Object.keys(th);
   const thHtml = `
     <div class="panel-h" style="border-top:1px solid var(--line)">
-      <h2>标签阈值（${C.CAMERA_CN[cam] || cam}）</h2>
+      <h2>标签阈值（${esc(jj ? cam : (C.CAMERA_CN[cam] || cam))}）</h2>
       <span class="muted">尺寸区间 / 长宽比 / 中心位移</span>
     </div>
     <div class="panel-b flush">
@@ -2510,7 +2911,7 @@ function renderRuleList() {
 
   const hardNote = `<div class="panel-b" style="border-top:1px solid var(--line-2)">
       <div class="hint" style="margin:0">L1-01 ~ L1-05、L2-01 ~ L2-06 属于硬性结构规则（配对缺失、JSON 非法、越界、退化框、未知标签），
-      命中即为数据本身有问题，因此不提供开关；其余规则均可按机位调参或关闭。</div>
+      命中即为数据本身有问题，因此不提供开关；其余规则均可按${jj ? '机位画像' : '机位'}调参或关闭。${jj ? ' L1-08 仅在数据集中存在 YOLO .txt 时生效，用于核对 JSON 与 .txt 是否成套、同类、同坐标。' : ''}</div>
     </div>`;
   $('#ruleList').innerHTML = html + thHtml + hardNote;
 
@@ -2561,7 +2962,7 @@ $('#ruleList').addEventListener('change', e => {
 });
 
 $('#btnResetRules').onclick = () => {
-  const cam = S.camOverride || (S.ds ? S.ds.camera : 'unknown');
+  const cam = ruleKey();
   saveOverrides(cam, null);
   S.rs = buildRuleset();
   renderRuleList();
@@ -2591,16 +2992,16 @@ async function runBaseline() {
       <div class="panel-h" style="padding-left:0;padding-right:0">
         <h2>基线建议</h2><span class="muted">取 1% / 99% 分位，位移取 p99×1.5</span>
         <div class="spacer"></div>
-        <button class="btn primary" id="btnApplyBase">应用到当前视角</button>
+        <button class="btn primary" id="btnApplyBase">应用到当前${curMode() === 'jj' ? '画像' : '视角'}</button>
       </div>
       <div class="tbl-wrap" style="max-height:none"><table>
         <thead><tr><th>标签</th><th>宽 w</th><th>高 h</th><th>长宽比</th><th>move_px</th><th>样本</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="6" class="empty-row">没有可统计的标注</td></tr>'}</tbody></table></div>
       ${winRows ? `<div style="margin-top:10px" class="muted">时序窗口</div>
         <table><thead><tr><th>标签</th><th>must_absent 区间</th></tr></thead><tbody>${winRows}</tbody></table>` : ''}
-      <div class="hint" style="margin-top:10px">换机位或换摄像头后建议先跑一次基线：后枪机与旁枪机的机身长宽比实测差一倍，直接套用别的视角阈值会大量误报。</div>`;
+      <div class="hint" style="margin-top:10px">换机位或换摄像头后建议先跑一次基线：不同视角的机身长宽比实测差一倍，直接套用别的视角阈值会大量误报。</div>`;
     $('#btnApplyBase').onclick = () => {
-      const cam = S.camOverride || S.ds.camera;
+      const cam = ruleKey();
       const ov = currentOverridesForEdit();
       ov.thresholds = sug.thresholds;
       ov.windows = sug.windows;
@@ -2625,16 +3026,29 @@ function renderDatasetTab() {
   for (let i = 0; i < nums.length - 1; i++) if (nums[i + 1] - nums[i] > 1) gaps.push([nums[i], nums[i + 1]]);
   const sizeRow = ds.frames.filter(f => ds._size.get(f.image)).slice(0, 1)[0];
   const sz = sizeRow ? ds._size.get(sizeRow.image) : null;
+  const jj = curMode() === 'jj';
+  const nTxt = ds.frames.filter(f => f.txt).length;
+  const splits = {};
+  ds.frames.forEach(f => { const k = f.split || '未划分'; splits[k] = (splits[k] || 0) + 1; });
+  const splitTxt = Object.keys(splits).map(k => `${k} ${splits[k]}`).join(' · ');
+  const camRow = jj
+    ? `<dt>检测模式</dt><dd>近机位（原 JJJCheck）</dd>
+          <dt>机位画像</dt><dd><span class="mono">${esc(ruleKey())}</span> ${S.camOverride ? '<span class="muted">（手动指定）</span>' : (DEFAULT_CAMERAS[ruleKey()] ? '<span class="muted">（自动匹配）</span>' : '<span class="muted">（未单独标定，按通用视角）</span>')}</dd>
+          <dt>机位 / 视角</dt><dd>${esc(ds.station || '未识别')} · ${esc(camLabel(ds.camera))}</dd>`
+    : `<dt>检测模式</dt><dd>远机位（原 YJJCheck）</dd>
+          <dt>视角</dt><dd>${C.CAMERA_CN[ds.camera] || ds.camera} ${S.camOverride ? '<span class="muted">（手动指定）</span>' : ''}</dd>
+          <dt>机位</dt><dd>${esc(ds.station || '未识别')}</dd>`;
   $('#tab-dataset').innerHTML = `
     <div class="two">
       <div>
         <div class="panel-h" style="padding-left:0"><h2>基本信息</h2></div>
         <dl class="kv">
           <dt>数据目录</dt><dd class="mono">${esc(ds.root)}</dd>
-          <dt>视角</dt><dd>${C.CAMERA_CN[ds.camera] || ds.camera} ${S.camOverride ? '<span class="muted">（手动指定）</span>' : ''}</dd>
-          <dt>机位</dt><dd>${esc(ds.station || '未识别')}</dd>
+          ${camRow}
           <dt>帧数</dt><dd>${ds.frames.length}</dd>
-          <dt>图片 / 标注</dt><dd>${ds.frames.filter(f => f.image).length} / ${ds.frames.filter(f => f.annot).length}</dd>
+          <dt>图片 / 标注</dt><dd>${ds.frames.filter(f => f.image).length} / ${ds.frames.filter(f => f.annot).length}${jj ? ` / txt ${nTxt}` : ''}</dd>
+          ${jj ? `<dt>YOLO 核验</dt><dd>${ds.has_txt ? `已启用（${nTxt}/${ds.frames.length} 帧有 .txt）<span class="muted"> · L1-08</span>` : '<span class="muted">数据集中没有 .txt，L1-08 自动跳过</span>'}</dd>
+          <dt>数据划分</dt><dd class="mono">${esc(splitTxt || '—')}</dd>` : ''}
           <dt>帧号范围</dt><dd class="mono">${nums.length ? nums[0] + ' ~ ' + nums[nums.length - 1] : '—'}</dd>
           <dt>分辨率</dt><dd class="mono">${sz ? sz[0] + '×' + sz[1] : '读取中…'}</dd>
           <dt>忽略清单</dt><dd>${S.ignored.size} 条 <button class="btn" id="btnClearIgn" style="height:22px;margin-left:6px">清空</button></dd>
@@ -2645,6 +3059,7 @@ function renderDatasetTab() {
         <dl class="kv">
           <dt>缺图片</dt><dd>${ds.orphan_json.length} 个 JSON <span class="muted">（L1-01）</span></dd>
           <dt>缺标注</dt><dd>${ds.orphan_image.length} 张图 <span class="muted">（L1-02）</span></dd>
+          ${jj ? `<dt>孤立 .txt</dt><dd>${(ds.orphan_txt || []).length} 个 <span class="muted">（L1-08）</span></dd>` : ''}
           <dt>解析失败</dt><dd>${ds.parse_errors.length} 个 <span class="muted">（L1-03）</span></dd>
           <dt>帧号断档</dt><dd>${gaps.length} 处 ${gaps.length ? `<span class="mono muted">${gaps.slice(0, 5).map(g => g.join('→')).join('，')}${gaps.length > 5 ? '…' : ''}</span>` : ''}</dd>
         </dl>
@@ -2671,9 +3086,10 @@ function renderDatasetTab() {
     S.ignored.clear(); saveIgnored(); renderFindings(); renderDatasetTab(); toast('忽略清单已清空');
   };
   $('#btnCfgExport').onclick = () => {
-    const cam = S.camOverride || ds.camera;
-    download(`yjjcheck-配置-${cam}.json`, JSON.stringify({
-      schema:1, camera:cam, overrides:loadOverrides(cam) || {}, ignored:Array.from(S.ignored),
+    const cam = ruleKey();
+    download(`${TOOL_NAME().startsWith('JJJ') ? 'jjjcheck' : 'yjjcheck'}-配置-${cam}.json`, JSON.stringify({
+      schema:2, mode:curMode(), key:cam, camera:cam,
+      overrides:loadOverrides(cam) || {}, ignored:Array.from(S.ignored),
     }, null, 2), 'application/json');
   };
   $('#btnCfgImport').onclick = () => {
@@ -2683,10 +3099,23 @@ function renderDatasetTab() {
       const f = inp.files[0]; if (!f) return;
       try {
         const cfg = JSON.parse(await f.text());
-        if (cfg.overrides) saveOverrides(cfg.camera || (S.camOverride || ds.camera), cfg.overrides);
+        if (cfg.mode && cfg.mode !== curMode()) {
+          toast(`这份配置属于「${MODE_NAME[cfg.mode] || cfg.mode}」，请先在上方切换到对应模式再导入`, 4800);
+          return;
+        }
+        const key = cfg.key || cfg.camera || ruleKey();
+        if (key && key !== ruleKey() && (curMode() === 'jj' || ['rear','side','unknown'].includes(key))) {
+          S.camOverride = key;
+          renderCamSelect();
+        }
+        if (cfg.overrides) saveOverrides(key, cfg.overrides);
         if (Array.isArray(cfg.ignored)) { S.ignored = new Set(cfg.ignored); saveIgnored(); }
         S.rs = buildRuleset();
+        updateCamBadge();
+        renderCamSelect();
+        $('#camSel').value = S.camOverride || '';
         renderRuleList(); renderDatasetTab(); renderFindings();
+        if (S.res) await runCheck();
         toast('配置已导入');
       } catch (e) { toast('配置格式不对：' + e.message, 4000); }
     };
@@ -2821,6 +3250,8 @@ async function renderDrawer() {
       <dt>帧号</dt><dd class="mono">${f.no}${f.time_text ? ' · ' + f.time_text : ''}</dd>
       <dt>图片</dt><dd class="mono">${esc(basename(f.image) || '—')}</dd>
       <dt>标注</dt><dd class="mono">${esc(basename(f.annot) || '—')}</dd>
+      ${curMode() === 'jj' ? `<dt>YOLO txt</dt><dd class="mono">${f.txt ? esc(basename(f.txt)) : '<span class="muted">无</span>'}</dd>` : ''}
+      ${curMode() === 'jj' && (f.station || f.split) ? `<dt>机位 / 划分</dt><dd>${esc(f.station || '—')} · ${esc(f.split || '—')}</dd>` : ''}
       <dt>尺寸</dt><dd class="mono">${size ? size[0] + '×' + size[1] : '未知'}</dd>
       <dt>目标</dt><dd>${shapes.length} 个框${st ? ` · 严重 ${st.critical} / 警告 ${st.warning} / 提示 ${st.info}` : ''}</dd>
     </dl>
@@ -2902,14 +3333,15 @@ $('#btnExportCsv').onclick = () => {
     f.msg, f.actual ?? '', f.threshold ?? '', f.file ?? '', f.idx == null ? '' : f.idx + 1, isIgnored(f) ? '是' : '',
   ]);
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-  download(`YJJCheck-问题清单-${stamp()}.csv`, '\ufeff' + csv, 'text/csv;charset=utf-8');
+  download(`${TOOL_NAME().startsWith('JJJ') ? 'JJJCheck' : 'YJJCheck'}-问题清单-${stamp()}.csv`, '\ufeff' + csv, 'text/csv;charset=utf-8');
 };
 
 $('#btnExportJson').onclick = () => {
   if (!S.res) return toast('先跑一次检测');
-  download(`YJJCheck-结果-${stamp()}.json`, JSON.stringify({
-    tool:'YJJCheck 本地版', version:1, generated:new Date().toISOString(),
-    dataset:{ root:S.ds.root, camera:S.res.camera, station:S.ds.station, frames:S.ds.frames.length },
+  download(`${TOOL_NAME().startsWith('JJJ') ? 'JJJCheck' : 'YJJCheck'}-结果-${stamp()}.json`, JSON.stringify({
+    tool:TOOL_NAME() + '（融合版）', version:2, mode:curMode(), generated:new Date().toISOString(),
+    dataset:{ root:S.ds.root, camera:S.res.camera, profile:S.res.profile || null, station:S.ds.station, frames:S.ds.frames.length,
+              has_txt:!!S.ds.has_txt, txt_frames:S.ds.frames.filter(f => f.txt).length },
     ruleset:S.rs.toDict(), summary:S.res.summary,
     findings:S.res.findings.map(f => ({ ...f, ignored:isIgnored(f) })),
   }, null, 2), 'application/json');
@@ -3039,7 +3471,7 @@ td img{width:105px}
 <div class="mark"><svg viewBox="0 0 32 32" width="23" height="23" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.8 5.5H5.5v5.3"/><path d="M21.2 5.5h5.3v5.3"/><path d="M10.8 26.5H5.5v-5.3"/><path d="M21.2 26.5h5.3v-5.3"/><path d="M11.9 16.2l3 3 5.2-5.9" stroke-width="2.7"/></svg></div>
 <div>
 <h1>${esc(S.ds.root)} · 标注数据检测报告</h1>
-<div class="sub">视角 ${esc(S.res.camera_cn)} · ${esc(S.ds.station || '未识别机位')} · 生成于 ${new Date().toLocaleString('zh-CN')} · YJJCheck 本地版</div>
+<div class="sub">${curMode() === 'jj' ? '近机位' : '远机位'} · ${curMode() === 'jj' ? '画像' : '视角'} ${esc(resCamLabel())} · ${esc(S.ds.station || '未识别机位')} · 生成于 ${new Date().toLocaleString('zh-CN')} · ${esc(TOOL_NAME())}</div>
 </div>
 </div>
 <div class="cards">
@@ -3055,11 +3487,11 @@ td img{width:105px}
 <table class="find"><thead><tr><th style="width:56px">级别</th><th style="width:110px">规则</th><th style="width:60px">帧号</th>
 <th style="width:100px">标签</th><th>说明</th><th style="width:140px">实测 / 阈值</th><th style="width:180px">证据</th></tr></thead>
 <tbody>${rows.join('')}</tbody></table>
-<div class="note">证据图仅嵌入前 120 条含图片的问题，其余请在工具内查看。阈值来自 ${esc(S.res.camera_cn)} 基线标定，可在工具「规则与阈值」中调整。</div>
+<div class="note">证据图仅嵌入前 120 条含图片的问题，其余请在工具内查看。阈值来自 ${esc(resCamLabel())} 基线标定，可在工具「规则与阈值」中调整。</div>
 </section>
 <div class="note">本报告由本地 HTML 工具生成，数据未离开本机。</div>
 </div></body></html>`;
-  download(`YJJCheck-检测报告-${stamp()}.html`, html, 'text/html;charset=utf-8');
+  download(`${TOOL_NAME().startsWith('JJJ') ? 'JJJCheck' : 'YJJCheck'}-检测报告-${stamp()}.html`, html, 'text/html;charset=utf-8');
   toast('报告已导出');
 };
 
@@ -3099,7 +3531,10 @@ function switchTab(name) {
 $$('#tabs .tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
 
 /* ---------------- 启动 ---------------- */
-window.YJJApp = { state:S, openFrame, runCheck, renderFrames, switchTab };
+$('#modeSel').onchange = e => switchMode(e.target.value);
+window.YJJApp = { state:S, openFrame, runCheck, renderFrames, switchTab, switchMode };
+renderModeUI();
+renderCamSelect();
 loadIgnored();
 applyTheme(themePref());
 })();
