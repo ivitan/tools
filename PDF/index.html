@@ -68,6 +68,7 @@
       --btn-gray-bg: #e2e8f0; --btn-gray-bg-hover: #cbd5e1; --btn-gray-ink: #111827; --btn-gray-border: #cbd5e1;
 
       --hl: rgba(250, 204, 21, .45);
+      --text-sel: rgba(59, 130, 246, .30);
     }
 
     /* ── 2. 变量：深色 ── */
@@ -109,6 +110,7 @@
       --btn-gray-bg: #1f2937; --btn-gray-bg-hover: #374151; --btn-gray-ink: #d1d5db; --btn-gray-border: #6b7280;
 
       --hl: rgba(250, 204, 21, .38);
+      --text-sel: rgba(96, 165, 250, .42);
     }
 
     /* ── 3. 基础 ── */
@@ -358,6 +360,9 @@
       touch-action: none;
       overscroll-behavior: contain;
     }
+    /* 选取文本模式：放开单指平移给浏览器（stage 本身可滚动），长按选字才不会被
+       touch-action:none 吞掉；不含 pinch-zoom，双指捏合仍由 previewZoom 接管 */
+    .stage.picking { touch-action: pan-x pan-y; }
     .stage.grabbing, .stage.grabbing .overlay, .stage.grabbing .anno { cursor: grabbing !important; }
     .page-shell {
       position: relative; margin: auto;
@@ -365,12 +370,63 @@
       flex-shrink: 0; border-radius: 2px;
     }
     .page-shell canvas { display: block; border-radius: 2px; }
-    .overlay { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+    .overlay { position: absolute; inset: 0; z-index: 2; touch-action: none; cursor: grab; }
+    .overlay.tool-pick { pointer-events: none; }
     .overlay.creating { cursor: crosshair; }
     .overlay.tool-text { cursor: text; }
     .overlay.tool-retext { cursor: text; }
     .overlay.tool-image { cursor: copy; }
     .overlay.tool-draw { cursor: crosshair; }
+
+    /* ── 10a. 文本层 / 搜索命中层 ──
+       两层都是 #pageShell 的兄弟节点：renderAnnots 每次都会清空 #overlay */
+    .text-layer {
+      position: absolute; inset: 0; z-index: 1; overflow: hidden;
+      line-height: 1; transform-origin: 0 0;
+      text-size-adjust: none; -webkit-text-size-adjust: none;
+      -webkit-tap-highlight-color: transparent;   /* 触屏点选不要盖一层系统灰块在 PDF 字上 */
+      user-select: text; -webkit-user-select: text; pointer-events: none;
+    }
+    .tl-span {
+      position: absolute; white-space: pre; transform-origin: 0 0;
+      color: transparent; cursor: text; pointer-events: auto;
+      user-select: text; -webkit-user-select: text;
+    }
+    .text-layer ::selection, .tl-span::selection { background: var(--text-sel); color: transparent; }
+    .sr-layer { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+    .sr-hit {
+      position: absolute; background: var(--hl); border: 1px solid var(--warn);
+      border-radius: 2px; mix-blend-mode: multiply; pointer-events: none;
+    }
+    .sr-hit.active {
+      background: var(--primary-soft); border: 2px solid var(--primary);
+      mix-blend-mode: normal;
+    }
+    [data-theme="dark"] .sr-hit:not(.active) { mix-blend-mode: screen; }
+
+    /* ── 10b. 全文搜索面板 ── */
+    .search-panel {
+      position: absolute; right: 10px; top: 10px; z-index: 80;
+      width: min(340px, calc(100% - 20px)); max-height: calc(100% - 20px);
+      display: flex; flex-direction: column;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; box-shadow: var(--shadow-lg);
+    }
+    .sp-head { display: flex; align-items: center; gap: 5px; padding: 7px; border-bottom: 1px solid var(--border); }
+    .sp-head > .ic-14 { color: var(--weak); }
+    .sp-input { height: 30px; flex: 1; min-width: 0; }
+    .sp-results { overflow-y: auto; max-height: 260px; padding: 6px; }
+    .sp-group { font-size: 11px; font-weight: 700; color: var(--text-muted); padding: 6px 6px 3px; }
+    .sp-item {
+      display: block; width: 100%; text-align: left; padding: 6px 8px;
+      border: 1px solid transparent; border-radius: 7px; background: transparent;
+      color: var(--text-secondary); font-size: 12px; line-height: 1.5;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .sp-item:hover { background: var(--panel-hover); }
+    .sp-item.active { background: var(--primary-soft); border-color: var(--primary); color: var(--text); }
+    .sp-item mark.sp-hl { background: var(--hl); color: inherit; border-radius: 2px; }
+    .sp-foot { padding: 6px 10px; border-top: 1px solid var(--border); }
 
     /* 批注元素 */
     .anno { position: absolute; user-select: none; }
@@ -379,7 +435,13 @@
       white-space: pre-wrap; word-break: break-word;
       outline: 1px dashed transparent; outline-offset: 2px;
       min-width: 12px; overflow-wrap: anywhere;
+      /* 移动端字体增强 / 浏览器字重合成都会随缩放改文字观感与行高 */
+      text-size-adjust: none; -webkit-text-size-adjust: none;
+      font-synthesis: none; -webkit-font-smoothing: antialiased;
     }
+    /* 贴合原文的一行字：只按显式换行，不因容器亚像素差而自动折行（编辑中仍允许折行便于查看） */
+    .anno.text.keep-line { white-space: pre; overflow-wrap: normal; word-break: normal; }
+    .anno.text.keep-line[contenteditable="true"] { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
     .anno.text[data-empty="1"]::before { content: "输入文字"; color: #94a3b8; }
     .anno.text[contenteditable="true"] { cursor: text; outline: 1px dashed var(--primary); background: rgba(59, 130, 246, .05); }
     .anno-shield { position: absolute; background: #fff; pointer-events: none; }
@@ -464,7 +526,7 @@
 
     /* ── 12. 加载 / 提示 ── */
     .loading {
-      position: absolute; inset: 0; z-index: 60;
+      position: absolute; inset: 0; z-index: 90;
       display: flex; align-items: center; justify-content: center; gap: 10px;
       background: var(--panel); opacity: .92; font-size: 13px; color: var(--text-muted);
       font-weight: 600;
@@ -505,6 +567,10 @@
       .logo-icon, .logo-icon svg { width: 26px; height: 26px; border-radius: 8px; }
       #fileChip { max-width: 96px; }
       .empty { margin: 10px; padding: 20px 14px; }
+      .search-panel { left: 8px; right: 8px; width: auto; top: 8px; max-height: calc(100% - 16px); }
+      .sp-results { max-height: 34vh; }
+      .btn-copy { width: 32px; padding: 0; }
+      .btn-copy span { display: none; }
     }
 
     /* 触屏：手指比鼠标粗，缩放手柄与选中框要放大才点得准 */
@@ -606,6 +672,18 @@
       <path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
       <path d="M17 3v6M14 6h6" />
     </symbol>
+    <symbol id="i-pick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4v16M9 4h6M9 20h6" />
+      <path d="M4 7v4M20 7v4M4 13v4M20 13v4" opacity=".55" />
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="10.8" cy="10.8" r="6.3" />
+      <path d="M15.5 15.5 20 20" />
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5" />
+    </symbol>
   </svg>
 
   <!-- 顶栏 -->
@@ -651,6 +729,9 @@
       <button class="tool active" data-tool="select" title="选择 / 移动（V）">
         <svg><use href="#i-cursor"></use></svg><span>选择</span>
       </button>
+      <button class="tool" data-tool="pick" title="选取文本（S）：框选后 Ctrl+C 复制">
+        <svg><use href="#i-pick"></use></svg><span>选取文本</span>
+      </button>
       <button class="tool" data-tool="retext" title="改原文（R）：点一下原有文字直接改，自动遮盖旧字">
         <svg><use href="#i-retext"></use></svg><span>改原文</span>
       </button>
@@ -673,6 +754,16 @@
       <span class="zoom-val" id="zoomVal">100%</span>
       <button class="icon-btn" id="btnZoomIn" title="放大"><svg><use href="#i-plus"></use></svg></button>
       <button class="btn btn-ghost btn-sm" id="btnFit">适应</button>
+
+      <div class="sep"></div>
+
+      <button class="icon-btn" id="btnSearch" title="全文搜索 (Ctrl/⌘+F)" aria-label="全文搜索"><svg><use href="#i-search"></use></svg></button>
+      <button class="btn btn-ghost btn-sm btn-copy" id="btnCopySel" title="复制选中文字" aria-label="复制选中文字">
+        <svg class="ic-14"><use href="#i-copy"></use></svg><span>复制选中</span>
+      </button>
+      <button class="btn btn-ghost btn-sm btn-copy" id="btnCopyPage" title="复制本页文字" aria-label="复制本页文字">
+        <svg class="ic-14"><use href="#i-doc"></use></svg><span>复制本页</span>
+      </button>
 
       <div class="spacer"></div>
 
@@ -701,6 +792,7 @@
             <span class="tag tag-ghost">覆盖原文</span>
             <span class="tag tag-ghost">加字 / 图片</span>
             <span class="tag tag-ghost">删页 / 调序</span>
+            <span class="tag tag-ghost">文本选取与搜索</span>
             <span class="tag tag-ghost">导出新 PDF</span>
           </div>
         </div>
@@ -711,7 +803,9 @@
           <div class="stage custom-scrollbar" id="stage">
             <div class="page-shell" id="pageShell">
               <canvas id="pdfCanvas"></canvas>
+              <div class="text-layer hidden" id="textLayer"></div>
               <div class="overlay" id="overlay"></div>
+              <div class="sr-layer" id="searchLayer"></div>
             </div>
           </div>
         </div>
@@ -726,6 +820,20 @@
         </div>
 
         <div class="loading hidden" id="loading"><span class="spin"></span><span id="loadingText">解析中…</span></div>
+
+        <!-- 全文搜索 -->
+        <div class="search-panel hidden" id="searchPanel">
+          <div class="sp-head">
+            <svg class="ic-14"><use href="#i-search"></use></svg>
+            <input class="input sp-input" id="searchInput" type="text" placeholder="搜索全文…" spellcheck="false" autocomplete="off" />
+            <span class="tag tag-ghost nowrap" id="searchCount">0 / 0</span>
+            <button class="icon-btn" id="btnSearchPrev" title="上一个 (Shift+Enter)" aria-label="上一个命中"><svg><use href="#i-up"></use></svg></button>
+            <button class="icon-btn" id="btnSearchNext" title="下一个 (Enter)" aria-label="下一个命中"><svg><use href="#i-down"></use></svg></button>
+            <button class="icon-btn" id="btnSearchClose" title="关闭 (Esc)" aria-label="关闭搜索"><svg><use href="#i-x"></use></svg></button>
+          </div>
+          <div class="sp-results custom-scrollbar" id="searchResults"></div>
+          <p class="hint sp-foot" id="searchStatus">输入关键词，跨页搜索原文</p>
+        </div>
       </section>
 
       <!-- 右：面板 -->
@@ -780,7 +888,9 @@
             <details class="tips" style="border-top:none;padding-top:0">
               <summary>快捷键与用法</summary>
               <div class="kbd-list" style="margin-top:8px">
-                <div class="kbd-row"><kbd>V</kbd><kbd>R</kbd><kbd>T</kbd><kbd>W</kbd><kbd>H</kbd><span>切换 选择 / 改原文 / 文字 / 涂白 / 高亮</span></div>
+                <div class="kbd-row"><kbd>V</kbd><kbd>S</kbd><kbd>R</kbd><kbd>T</kbd><kbd>W</kbd><kbd>H</kbd><span>切换 选择 / 选取文本 / 改原文 / 文字 / 涂白 / 高亮</span></div>
+                <div class="kbd-row"><kbd>Ctrl</kbd><kbd>F</kbd><span>全文搜索；Enter / Shift+Enter 切下一个 / 上一个命中</span></div>
+                <div class="kbd-row"><kbd>Ctrl</kbd><kbd>C</kbd><span>复制框选文字（先用 S 切到「选取文本」）；手机用工具栏复制按钮</span></div>
                 <div class="kbd-row"><kbd>Del</kbd><span>删除选中元素</span></div>
                 <div class="kbd-row"><kbd>↑↓←→</kbd><span>微调位置（按住 Shift 加速）</span></div>
                 <div class="kbd-row"><kbd>Ctrl</kbd><kbd>Z</kbd><span>撤销 / 重做</span></div>
@@ -789,6 +899,7 @@
                 <div class="kbd-row"><kbd>Ctrl</kbd><kbd>滚轮</kbd><span>以光标为中心缩放（触屏双指捏合、双击）</span></div>
               </div>
               <p class="hint" style="margin-top:8px">改原文：用「改原文」点一下页面上已有的字，字号、颜色、基线自动对齐，直接输入就行；改长了会自动缩一点字号，保证不挤出原来那行的位置。要连文本层一起删掉，导出时选「擦除原文字层」。</p>
+              <p class="hint" style="margin-top:6px">选取文本：按 S 后文字层与画面逐字对齐，框选即可复制（Ctrl+C），也可用工具栏按钮复制选中内容或整页文字；旋转页暂不提供框选，但全文搜索仍可用。全文搜索大小写不敏感，支持跨行跨段的短语，命中框随翻页与缩放自动重绘，Esc 关闭面板。</p>
             </details>
           </div>
         </section>
@@ -828,10 +939,46 @@
         serif: ['TimesRoman', 'TimesRomanBold'],
         mono: ['Courier', 'CourierBold']
       };
-      function fontStackFor(a) { return FONT_STACKS[(a && a.kind) || 'sans'] || FONT_STACK; }
+      // 字体栈优先级：浏览器里已注册的 PDF 嵌入字体（cssFont）> 原文 PostScript 名
+      // （本机同名系统字体）> 同族栈。字体名来自 PDF 内容，先滤掉会破坏 CSS 的字符
+      function fontStackFor(a) {
+        const parts = [];
+        const css = a && a.cssFont ? String(a.cssFont).replace(/["';{}\\]/g, '').trim() : '';
+        if (css) parts.push('"' + css + '"');
+        const n = a && a.fontName ? String(a.fontName).replace(/["';{}\\]/g, '').trim() : '';
+        if (n) parts.push('"' + n + '"');
+        parts.push(FONT_STACKS[(a && a.kind) || 'sans'] || FONT_STACK);
+        return parts.join(', ');
+      }
+      // 用嵌入字体时字重交给字体本身，别再用 700 触发浏览器伪粗体
+      function fontWeightOf(a) {
+        return a && a.native ? '400' : (a && a.bold ? '700' : '400');
+      }
+      function hasBrowserFont(name) {
+        if (!name) return false;
+        try {
+          if (document.fonts && document.fonts.check) return !!document.fonts.check('12px "' + name + '"');
+        } catch (e) { }
+        return false;
+      }
+      async function prepareEmbeddedFonts(items) {
+        if (!document.fonts || !document.fonts.load) return;
+        const names = [];
+        (items || []).forEach(function (o) {
+          const n = o && o.font && o.font.cssName;
+          if (n && names.indexOf(n) < 0) names.push(n);
+        });
+        await Promise.all(names.map(function (n) {
+          try {
+            const p = document.fonts.load('12px "' + n + '"');
+            return p && p.catch ? p.catch(function () { return null; }) : Promise.resolve(null);
+          } catch (e) { return Promise.resolve(null); }
+        }));
+      }
       const LH = 1.45;                       // 行高倍数，屏幕与导出保持一致
       const COLORS = ['#dc2626', '#0f172a', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#64748b'];
       const THEME_KEY = 'pdf-editor-theme-v1';
+      const MAX_SEARCH_MATCHES = 500;
       const coarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
       const state = {
@@ -850,7 +997,10 @@
         defaults: { fontSize: 14, color: '#dc2626', bold: false },
         pendingImagePoint: null,
         editingId: null,
-        textCache: null,
+        textCache: {},            // { pageId: { items, raw, styles, pageKind } }
+        textPending: {},          // { pageId: Promise }，避免并发重复解析
+        lastSelectionText: '',
+        search: { open: false, query: '', matches: [], active: -1, token: 0, timer: 0, index: {} },
         thumbCache: {}
       };
 
@@ -969,6 +1119,13 @@
           state.undo = [];
           state.redo = [];
           state.thumbCache = {};
+          state.textCache = {};
+          state.textPending = {};
+          state.search.index = {};
+          state.search.token++;
+          state.search.matches = [];
+          state.search.active = -1;
+          clearTextLayer();
           state.zoom = 'fit';
 
           $('#emptyState').classList.add('hidden');
@@ -983,6 +1140,7 @@
           await buildThumbs();
           await renderCurrent();
           updateUI();
+          if (state.search.open && state.search.query) performSearch(state.search.query);
           toast('已载入 ' + doc.numPages + ' 页', 'ok');
           // 触屏第一次进来提示一次手势，否则没人知道放大后怎么挪
           if (coarsePointer && !state.hintGesture) {
@@ -1094,6 +1252,7 @@
         // 重绘前清掉手势预览的 transform，否则换页/缩放会留下上一次的缩放残留
         pv = null;
         shell.style.transform = '';
+        clearDomSelection();
 
         let vp;
         if (info.blank) {
@@ -1147,8 +1306,11 @@
         }
 
         renderAnnots();
+        renderTextLayer();
+        renderSearchHighlights();
         syncThumbState();
         updateUI();
+        if (state.textCache[info.id]) state.pageKind = state.textCache[info.id].pageKind;
 
         // 后台预取文本层：点「改原文」时不用等首次解析
         if (!info.blank) getPageTextItems().catch(function () { });
@@ -1185,13 +1347,32 @@
       function annoEl(id) { return $('#overlay .anno[data-id="' + id + '"]'); }
 
       /* 白块范围：宽度锁在原文那一行的宽度（拉宽文字框不会误盖右侧内容），
-         高度则跟着文字框走 —— 改长了换行时，新行下面也要有白底 */
+         高度则跟着文字框走 —— 改长了换行时，新行下面也要有白底。
+         行内只改了几个片段时，白块只盖被改动的片段，其余原文字形保持不动 */
       function shieldRect(a) {
         const sb = a.shieldBox;
         const tb = rectOf(a);
         const y1 = Math.max(sb.y + sb.h, tb.y + tb.h);
-        let y0 = Math.min(sb.y, tb.y);
+        // 文字框下边界比字形下沿低约 0.3·字号，直接拿来盖会把表格横线一起擦掉
+        const textBottom = tb.y + (a.fontSize || 0) * 0.3;
+        let y0 = Math.min(sb.y, textBottom);
         if (typeof a.shieldFloor === 'number') y0 = Math.max(y0, a.shieldFloor);
+        const segs = segmentsFor(a);
+        if (segs) {
+          let off = 0, x0 = Infinity, x1 = -Infinity;
+          segs.forEach(function (sg) {
+            const w = Math.max(sg.w || 0, sg.sw || 0);
+            if (sg.changed) {
+              x0 = Math.min(x0, tb.x + off);
+              x1 = Math.max(x1, tb.x + off + w);
+            }
+            off += sg.w || 0;
+          });
+          if (x0 < Infinity) {
+            return { x: x0 - 0.8, y: y0, w: Math.max(2, x1 - x0 + 1.6), h: Math.max(2, y1 - y0) };
+          }
+          return null;      // 一个字都没改：不遮盖，原文保持原样
+        }
         return { x: sb.x, y: y0, w: sb.w, h: Math.max(2, y1 - y0) };
       }
 
@@ -1203,26 +1384,28 @@
         list.forEach((a) => {
           // 贴合原文的文字批注：先垫一块白，盖住被替换的旧字
           if (a.type === 'text' && a.shield && a.shieldBox) {
-            const sb = pdfToBBox(state.vp, shieldRect(a));
-            const sh = document.createElement('div');
-            sh.className = 'anno-shield';
-            sh.dataset.shieldFor = a.id;
-            sh.style.left = sb.left + 'px';
-            sh.style.top = sb.top + 'px';
-            sh.style.width = Math.max(2, sb.w) + 'px';
-            sh.style.height = Math.max(2, sb.h) + 'px';
-            sh.style.background = annoBg(a);
-            ov.appendChild(sh);
+            const sr = shieldRect(a);
+            if (sr) {
+              const sb = pdfToBBox(state.vp, sr);
+              const sh = document.createElement('div');
+              sh.className = 'anno-shield';
+              sh.dataset.shieldFor = a.id;
+              sh.style.left = sb.left + 'px';
+              sh.style.top = sb.top + 'px';
+              sh.style.width = Math.max(2, sb.w) + 'px';
+              sh.style.height = Math.max(2, sb.h) + 'px';
+              sh.style.background = annoBg(a);
+              ov.appendChild(sh);
+            }
           }
           const el = buildAnnoEl(a);
           if (el) ov.appendChild(el);
         });
-        // 文本高度由实际排版决定，渲染后回写，导出时才能对得上
-        list.forEach((a) => {
-          if (a.type === 'text') syncTextHeight(a);
-        });
+        // 注意：这里不要回写文字高度。缩放/重绘时 DOM 高度会随像素取整变化，
+        // 每次写回 a.h 会让批注在放大缩小时持续漂移；高度只在编辑/改宽后同步一次
         ov.className = 'overlay' + (
-          state.tool === 'text' ? ' tool-text'
+          state.tool === 'pick' ? ' tool-pick'
+            : state.tool === 'text' ? ' tool-text'
             : state.tool === 'retext' ? ' tool-retext'
               : state.tool === 'image' ? ' tool-image'
                 : (state.tool === 'whiteout' || state.tool === 'highlight') ? ' tool-draw' : ''
@@ -1232,7 +1415,7 @@
       function buildAnnoEl(a) {
         const b = pdfToBBox(state.vp, rectOf(a));
         const el = document.createElement('div');
-        el.className = 'anno ' + a.type;
+        el.className = 'anno ' + a.type + (a.type === 'text' && a.shield ? ' keep-line' : '');
         el.dataset.id = a.id;
         el.style.left = b.left + 'px';
         el.style.top = b.top + 'px';
@@ -1243,8 +1426,20 @@
           el.style.lineHeight = String(LH);
           el.style.fontFamily = fontStackFor(a);
           el.style.color = a.color;
-          el.style.fontWeight = a.bold ? '700' : '400';
-          el.textContent = a.text || '';
+          el.style.fontWeight = fontWeightOf(a);
+          const segs = segmentsFor(a);
+          if (segs) {
+            segs.forEach(function (sg) {
+              const sp = document.createElement('span');
+              sp.textContent = a.text.slice(sg.s, sg.e);
+              sp.style.fontFamily = fontStackFor({ kind: sg.kind, fontName: sg.fontName, cssFont: sg.cssFont });
+              sp.style.fontWeight = fontWeightOf(sg);
+              // 一个字没动的片段只占位，让 PDF 里原本的字形继续显示
+              sp.style.color = sg.changed ? sg.color : 'transparent';
+              if (sg.fontSize !== a.fontSize) sp.style.fontSize = (sg.fontSize * state.scale) + 'px';
+              el.appendChild(sp);
+            });
+          } else el.textContent = a.text || '';
           if (!a.text) el.dataset.empty = '1';
         } else if (a.type === 'image') {
           el.style.height = Math.max(4, b.h) + 'px';
@@ -1290,6 +1485,8 @@
         await renderCurrent();
         await refreshRail();
         updateUI();
+        // 撤销/重做可能改变页序或删除状态，结果按新页序重排（索引按 id 缓存，不重解析）
+        if (state.search.open && state.search.query) performSearch(state.search.query);
       }
       async function doUndo() {
         if (!state.undo.length) return;
@@ -1344,7 +1541,10 @@
         state.tool = t;
         if (t !== 'select') state.sel = null;
         $$('.tool').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
+        // touch-action 必须在手势开始前切换；手势开始后再改对当前手势无效
+        $('#stage').classList.toggle('picking', t === 'pick');
         renderAnnots();
+        if (t === 'pick') renderTextLayer(); else clearTextLayer();
         updateUI();
       }
 
@@ -1393,63 +1593,521 @@
         updateUI();
       }
 
-      /* ═══════════════ 改原文：点一下已排好的文字直接替换 ═══════════════ */
+      /* ═══════════════ 文本数据：一次解析，改原文 / 文本层 / 搜索共用 ═══════════════ */
+      async function getPageTextData(info) {
+        if (!info || info.blank || !state.pdf || info.srcIndex == null) return null;
+        if (state.textCache[info.id]) return state.textCache[info.id];
+        if (state.textPending[info.id]) return state.textPending[info.id];
+
+        state.textPending[info.id] = (async function () {
+          const jsPage = await state.pdf.getPage(info.srcIndex + 1);
+          const vp = jsPage.getViewport({ scale: 1 });
+          const tc = await jsPage.getTextContent();
+          const items = [];
+          const tally = { sans: 0, serif: 0, mono: 0 };
+          tc.items.forEach(function (it, ri) {
+            const str = String(it.str || '');
+            if (!str.trim() || !it.width) return;
+            const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
+            const fs = Math.hypot(it.transform[2], it.transform[3]) || Math.abs(it.transform[0]) || 12;
+            const h = it.height || fs;
+            const baseY = vp.height - tx[5];
+            const fm = fontMetaOf(jsPage, tc, it.fontName);
+            tally[fm.kind] += str.length;
+            items.push({
+              str: str,
+              fontSize: Math.max(6, Math.round(fs * 10) / 10),
+              x0: tx[4],
+              x1: tx[4] + it.width,
+              y0: baseY - h * 0.22,
+              y1: baseY + h * 0.78,
+              baseY: baseY,
+              font: fm,
+              bold: fm.bold,
+              ri: ri
+            });
+          });
+          // 本页占字最多的字体家族：新加的段落默认跟着它，避免一页里两种字风
+          const pageKind = (tally.serif > tally.sans && tally.serif >= tally.mono) ? 'serif'
+            : (tally.mono > tally.sans ? 'mono' : 'sans');
+          const data = { items: items, raw: tc.items, styles: tc.styles || {}, pageKind: pageKind };
+          state.textCache[info.id] = data;
+          delete state.textPending[info.id];
+          return data;
+        })();
+        try {
+          return await state.textPending[info.id];
+        } catch (e) {
+          delete state.textPending[info.id];
+          throw e;
+        }
+      }
+
       async function getPageTextItems() {
+        const data = await getPageTextData(state.pages[state.cur]);
+        if (!data) return [];
+        state.pageKind = data.pageKind;
+        return data.items;
+      }
+
+      function isRotatedPage(vp) {
+        return ((((vp && vp.rotation) || 0) % 360) + 360) % 360 !== 0;
+      }
+
+      /* ═══════════════ 文本层：pdf.js 经典透明 span + scaleX ═══════════════ */
+      let textLayerToken = 0;
+      const ascentCache = new Map();
+
+      // 与 pdf.js 的 getAscent 一致：用 CSS 字体的上下度量比，避免 PDF FontDescriptor
+      // 的 ascent 与本机替代字体对不上（文字是透明的，只影响选区高亮的垂直位置）
+      function fontAscentRatio(family) {
+        const key = String(family || 'sans-serif');
+        if (ascentCache.has(key)) return ascentCache.get(key);
+        let ratio = 0.8;
+        try {
+          const c = measureCtx();
+          c.font = '30px ' + key;
+          const m = c.measureText('');
+          const a = m.fontBoundingBoxAscent, d = Math.abs(m.fontBoundingBoxDescent);
+          if (a && a + d) ratio = a / (a + d);
+        } catch (e) { }
+        ascentCache.set(key, ratio);
+        return ratio;
+      }
+
+      function clearDomSelection() {
+        try { window.getSelection().removeAllRanges(); } catch (e) { }
+        state.lastSelectionText = '';
+      }
+
+      function clearTextLayer() {
+        const l = $('#textLayer');
+        if (!l) return;
+        l.innerHTML = '';
+        l.style.visibility = '';
+        l.classList.add('hidden');
+        clearDomSelection();
+      }
+
+      async function renderTextLayer() {
+        if (state.tool !== 'pick' || !state.pdf || !state.vp) { clearTextLayer(); return; }
         const info = state.pages[state.cur];
-        if (!info || info.blank || !state.pdf) return [];
-        if (state.textCache && state.textCache.key === info.id) return state.textCache.items;
-        const jsPage = await state.pdf.getPage(info.srcIndex + 1);
-        const vp = jsPage.getViewport({ scale: 1 });
-        const tc = await jsPage.getTextContent();
-        const items = [];
-        const tally = { sans: 0, serif: 0, mono: 0 };
-        tc.items.forEach(function (it) {
+        const vp = state.vp;
+        if (!info || info.blank || isRotatedPage(vp)) {
+          clearTextLayer();
+          if (info && !info.blank && isRotatedPage(vp) && !state.hintRotated) {
+            state.hintRotated = true;
+            toast('旋转页暂不支持框选文字，可用「复制本页」或全文搜索', 'warn');
+          }
+          return;
+        }
+        const token = ++textLayerToken;
+        let data;
+        try { data = await getPageTextData(info); } catch (e) { return; }
+        if (token !== textLayerToken || state.tool !== 'pick' || state.vp !== vp || state.pages[state.cur] !== info) return;
+
+        const layer = $('#textLayer');
+        const frag = document.createDocumentFragment();
+        const jobs = [];
+        const simpByRaw = new Map(data.items.map((s) => [s.ri, s]));
+        data.raw.forEach(function (it, i) {
           const str = String(it.str || '');
-          if (!str.trim() || !it.width) return;
+          if (!str || !(it.width > 0)) return;
+          const st = data.styles[it.fontName] || {};
           const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
-          const fs = Math.hypot(it.transform[2], it.transform[3]) || Math.abs(it.transform[0]) || 12;
-          const h = it.height || fs;
-          const baseY = vp.height - tx[5];
-          const fm = fontMetaOf(jsPage, tc, it.fontName);
-          tally[fm.kind] += str.length;
-          items.push({
-            str: str,
-            fontSize: Math.max(6, Math.round(fs * 2) / 2),
-            x0: tx[4],
-            x1: tx[4] + it.width,
-            y0: baseY - h * 0.22,
-            y1: baseY + h * 0.78,
-            baseY: baseY,
-            font: fm,
-            bold: fm.bold
+          let angle = Math.atan2(tx[1], tx[0]);
+          if (st.vertical) angle += Math.PI / 2;
+          const fontHeight = Math.hypot(tx[2], tx[3]) || Math.abs(tx[0]) || 12;
+          const fontAscent = fontHeight * (st.vertical ? 1 : fontAscentRatio(st.fontFamily));
+          const left = angle === 0 ? tx[4] : tx[4] + fontAscent * Math.sin(angle);
+          const top = angle === 0 ? tx[5] - fontAscent : tx[5] - fontAscent * Math.cos(angle);
+          const simp = simpByRaw.get(i);
+          const el = document.createElement('span');
+          el.className = 'tl-span';
+          el.textContent = str;
+          if (it.dir) el.dir = it.dir;
+          el.style.left = left + 'px';
+          el.style.top = top + 'px';
+          el.style.fontSize = fontHeight + 'px';
+          const cssF = (simp && simp.font && simp.font.cssName) || '';
+          el.style.fontFamily = fontStackFor({
+            kind: (simp && simp.font && simp.font.kind) || fontKindOf(st.fontFamily, ''),
+            fontName: (simp && simp.font && simp.font.name) || '',
+            cssFont: cssF
+          });
+          el.style.fontWeight = cssF && hasBrowserFont(cssF) ? '400' : (simp && simp.bold ? '700' : '400');
+          frag.appendChild(el);
+          if (it.hasEOL) frag.appendChild(document.createElement('br'));  // 复制时保留换行
+          jobs.push({ el: el, angle: angle, targetW: it.width * vp.scale });
+        });
+
+        clearDomSelection();
+        layer.innerHTML = '';
+        layer.classList.remove('hidden');
+        layer.style.visibility = 'hidden';
+        layer.appendChild(frag);
+        // span 必须已在文档内、且尚未设 transform 时才能量到排版宽度
+        jobs.forEach(function (j) {
+          const w = j.el.getBoundingClientRect().width;
+          const k = w > 0.01 ? j.targetW / w : 1;
+          j.el.style.transform = (Math.abs(j.angle) > 1e-6 ? 'rotate(' + j.angle + 'rad) ' : '') + 'scaleX(' + k + ')';
+        });
+        layer.style.visibility = '';
+      }
+
+      /* ═══════════════ 复制文字 ═══════════════ */
+      function selectedText() {
+        try { return String(window.getSelection() || '').replace(/\r/g, ''); } catch (e) { return ''; }
+      }
+
+      function copyText(t, okMsg) {
+        const text = String(t || '');
+        if (!text.trim()) { toast('没有可复制的文字', 'warn'); return; }
+        const done = () => toast(okMsg || '已复制', 'ok');
+        const fallback = function () {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+          document.body.appendChild(ta);
+          ta.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (e) { }
+          ta.remove();
+          if (ok) done(); else toast('复制失败，请手动框选后按 Ctrl+C', 'err');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, fallback);
+        } else fallback();
+      }
+
+      document.addEventListener('selectionchange', function () {
+        if (state.tool !== 'pick') return;
+        const sel = window.getSelection();
+        const n = sel && sel.anchorNode;
+        const el = n ? (n.nodeType === 1 ? n : n.parentElement) : null;
+        if (el && el.closest && el.closest('#textLayer')) {
+          const t = selectedText().trim();
+          if (t) state.lastSelectionText = t;
+        }
+      });
+
+      async function copyCurrentPageText() {
+        const info = state.pages[state.cur];
+        if (!info) return;
+        if (info.blank) { toast('空白页没有文字', 'warn'); return; }
+        let data;
+        try { data = await getPageTextData(info); } catch (e) { toast('读取页面文字失败', 'err'); return; }
+        let text = '';
+        data.raw.forEach(function (it) {
+          text += String(it.str || '');
+          if (it.hasEOL) text += '\n';
+        });
+        copyText(text, '已复制本页文字');
+      }
+
+      /* ═══════════════ 全文搜索：跨页索引、跨 text item 命中 ═══════════════ */
+      function buildPageSearchIndex(info, data) {
+        const orig = [], lower = [], spans = [];
+        let len = 0;
+        data.raw.forEach(function (it) {
+          const cps = Array.from(String(it.str || ''));
+          if (cps.length) {
+            spans.push({ it: it, start: len, len: cps.length });
+            cps.forEach(function (c) {
+              const l = c.toLowerCase();
+              orig.push(c);
+              // 逐 code point 折叠大小写且保持等长（'İ'.toLowerCase() 是两个字符）
+              lower.push(l.length === 1 ? l : c);
+              len++;
+            });
+          }
+          // 只在真实换行处插分隔符；分隔符不产生 span，char→矩形映射会自然跳过
+          if (it.hasEOL) { orig.push('\n'); lower.push('\n'); len++; }
+        });
+        return { pageId: info.id, text: orig.join(''), orig: orig, lower: lower, spans: spans };
+      }
+
+      async function getPageSearchIndex(info) {
+        if (state.search.index[info.id]) return state.search.index[info.id];
+        const data = await getPageTextData(info);
+        if (!data) return null;
+        const idx = buildPageSearchIndex(info, data);
+        state.search.index[info.id] = idx;
+        return idx;
+      }
+
+      /* it.transform 是 PDF 用户空间（y 向上），生成的矩形可直接交给 pdfToBBox。
+         不能用简化 items 的 viewport 坐标，旋转页会被二次旋转 */
+      function pdfRectForChars(it, f0, f1) {
+        const fs = Math.hypot(it.transform[2], it.transform[3]) || Math.abs(it.transform[0]) || 12;
+        const h = it.height || fs;
+        const w = it.width || 0;
+        return { x: it.transform[4] + w * f0, y: it.transform[5] - h * 0.22, w: w * (f1 - f0), h: h };
+      }
+
+      /* 命中范围 [s,e) 按字符在 item 内占比插值：短语跨几个 item 就有几个矩形 */
+      function matchRects(idx, s, e) {
+        const rects = [];
+        for (let i = 0; i < idx.spans.length; i++) {
+          const sp = idx.spans[i];
+          if (sp.start >= e) break;
+          const a = Math.max(s, sp.start), b = Math.min(e, sp.start + sp.len);
+          if (b <= a) continue;
+          const r = pdfRectForChars(sp.it, (a - sp.start) / sp.len, (b - sp.start) / sp.len);
+          if (r.w > 0.05) rects.push(r);
+        }
+        return rects;
+      }
+
+      function makeSnippet(idx, s, e) {
+        const a = Math.max(0, s - 22), b = Math.min(idx.orig.length, e + 22);
+        return {
+          pre: idx.orig.slice(a, s).join('').replace(/\n/g, ' '),
+          hit: idx.orig.slice(s, e).join('').replace(/\n/g, ' '),
+          post: idx.orig.slice(e, b).join('').replace(/\n/g, ' ')
+        };
+      }
+
+      function findInPage(idx, needle) {
+        const out = [], n = needle.length;
+        if (!n) return out;
+        for (let i = 0; i <= idx.lower.length - n; i++) {
+          if (idx.lower[i] !== needle[0]) continue;
+          let j = 1;
+          for (; j < n; j++) if (idx.lower[i + j] !== needle[j]) break;
+          if (j !== n) continue;
+          const rects = matchRects(idx, i, i + n);
+          if (rects.length) out.push({ rects: rects, snippet: makeSnippet(idx, i, i + n) });
+          i += n - 1;
+        }
+        return out;
+      }
+
+      /* 命中框独立于 #overlay（renderAnnots 每次会清空它），缩放/翻页后由 renderCurrent 重绘 */
+      function renderSearchHighlights() {
+        const layer = $('#searchLayer');
+        if (!layer) return;
+        layer.innerHTML = '';
+        if (!state.pdf || !state.vp || !state.search.matches.length) return;
+        const cur = state.pages[state.cur];
+        const curId = cur && cur.id;
+        state.search.matches.forEach(function (m, i) {
+          if (m.pageId !== curId) return;
+          m.rects.forEach(function (r) {
+            const b = pdfToBBox(state.vp, r);
+            const d = document.createElement('div');
+            d.className = 'sr-hit' + (i === state.search.active ? ' active' : '');
+            d.style.left = b.left + 'px';
+            d.style.top = b.top + 'px';
+            d.style.width = Math.max(2, b.w) + 'px';
+            d.style.height = Math.max(2, b.h) + 'px';
+            layer.appendChild(d);
           });
         });
-        // 本页占字最多的字体家族：新加的段落默认跟着它，避免一页里两种字风
-        state.pageKind = (tally.serif > tally.sans && tally.serif >= tally.mono) ? 'serif'
-          : (tally.mono > tally.sans ? 'mono' : 'sans');
-        state.textCache = { key: info.id, items: items };
-        return items;
       }
+
+      function centerStageOnRect(r) {
+        if (!state.vp) return;
+        const st = $('#stage'), sr = st.getBoundingClientRect();
+        const sh = $('#pageShell').getBoundingClientRect();
+        const b = pdfToBBox(state.vp, r);
+        st.scrollLeft += (sh.left + b.left + b.w / 2) - (sr.left + sr.width / 2);
+        st.scrollTop += (sh.top + b.top + b.h / 2) - (sr.top + sr.height / 2);
+      }
+
+      function setSearchStatus(t) { $('#searchStatus').textContent = t; }
+
+      function updateSearchResults() {
+        const box = $('#searchResults');
+        const ms = state.search.matches;
+        box.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        let group = -1;
+        ms.forEach(function (m, i) {
+          const pi = state.pages.findIndex(function (p) { return p.id === m.pageId; });
+          if (pi < 0) return;
+          if (pi !== group) {
+            group = pi;
+            const g = document.createElement('div');
+            g.className = 'sp-group';
+            g.textContent = '第 ' + (pi + 1) + ' 页';
+            frag.appendChild(g);
+          }
+          const b = document.createElement('button');
+          b.className = 'sp-item' + (i === state.search.active ? ' active' : '');
+          b.dataset.hit = String(i);
+          b.appendChild(document.createTextNode('…' + m.snippet.pre));
+          const mk = document.createElement('mark');
+          mk.className = 'sp-hl';
+          mk.textContent = m.snippet.hit;
+          b.appendChild(mk);
+          b.appendChild(document.createTextNode(m.snippet.post + '…'));
+          b.title = '第 ' + (pi + 1) + ' 页';
+          frag.appendChild(b);
+        });
+        box.appendChild(frag);
+        $('#searchCount').textContent = ms.length ? (state.search.active + 1) + ' / ' + ms.length : '0 / 0';
+        $('#btnSearchPrev').disabled = $('#btnSearchNext').disabled = !ms.length;
+        const act = box.querySelector('.sp-item.active');
+        if (act) {
+          // 只滚结果框，避免 scrollIntoView 连带滚动整个移动端页面
+          const br = box.getBoundingClientRect(), ar = act.getBoundingClientRect();
+          if (ar.top < br.top) box.scrollTop -= (br.top - ar.top);
+          else if (ar.bottom > br.bottom) box.scrollTop += (ar.bottom - br.bottom);
+        }
+      }
+
+      function openSearchPanel() {
+        if (!state.pdf) { toast('先打开一个 PDF', 'warn'); return; }
+        state.search.open = true;
+        $('#searchPanel').classList.remove('hidden');
+        const inp = $('#searchInput');
+        inp.value = state.search.query;
+        inp.focus();
+        inp.select();
+        if (state.search.query && !state.search.matches.length) performSearch(state.search.query);
+        else { updateSearchResults(); renderSearchHighlights(); }
+      }
+
+      function closeSearchPanel() {
+        state.search.open = false;
+        state.search.token++;
+        clearTimeout(state.search.timer);
+        state.search.matches = [];
+        state.search.active = -1;
+        $('#searchPanel').classList.add('hidden');
+        renderSearchHighlights();
+        updateSearchResults();
+      }
+
+      function scheduleSearch(q) {
+        clearTimeout(state.search.timer);
+        state.search.token++;                     // 立即作废在飞的扫描
+        state.search.query = q;
+        state.search.matches = [];
+        state.search.active = -1;
+        renderSearchHighlights();
+        updateSearchResults();
+        if (!q.trim()) { setSearchStatus('输入关键词，跨页搜索原文'); return; }
+        setSearchStatus('正在搜索…');
+        state.search.timer = setTimeout(function () { performSearch(q); }, 220);
+      }
+
+      async function performSearch(q) {
+        const token = ++state.search.token;
+        state.search.query = q;
+        state.search.matches = [];
+        state.search.active = -1;
+        renderSearchHighlights();
+        updateSearchResults();
+        const query = String(q || '').trim();
+        if (!query || !state.pdf) { setSearchStatus('输入关键词，跨页搜索原文'); return; }
+        const needle = Array.from(query).map(function (c) { const l = c.toLowerCase(); return l.length === 1 ? l : c; });
+        const pages = state.pages.filter(function (p) { return !p.blank && !p.deleted; });
+        let done = 0, unreadable = 0, capped = false;
+        for (let pi = 0; pi < state.pages.length; pi++) {
+          if (token !== state.search.token || !state.pdf) return;
+          const p = state.pages[pi];
+          if (p.blank || p.deleted) continue;
+          let idx;
+          try { idx = await getPageSearchIndex(p); } catch (e) { unreadable++; done++; continue; }
+          if (token !== state.search.token) return;
+          if (idx) {
+            const found = findInPage(idx, needle);
+            for (let k = 0; k < found.length && state.search.matches.length < MAX_SEARCH_MATCHES; k++) {
+              found[k].pageId = p.id;
+              state.search.matches.push(found[k]);
+            }
+            capped = state.search.matches.length >= MAX_SEARCH_MATCHES;
+          }
+          done++;
+          if (done % 3 === 0 || done === pages.length || capped) {
+            setSearchStatus('已检索 ' + done + ' / ' + pages.length + ' 页…');
+            updateSearchResults();
+            renderSearchHighlights();
+          }
+          if (capped) break;
+          await new Promise(function (r) { setTimeout(r, 0); });
+          if (token !== state.search.token) return;
+        }
+        if (token !== state.search.token) return;
+        const cur = state.pages[state.cur];
+        const curId = cur && cur.id;
+        let a = state.search.matches.findIndex(function (m) { return m.pageId === curId; });
+        state.search.active = a >= 0 ? a : (state.search.matches.length ? 0 : -1);
+        updateSearchResults();
+        renderSearchHighlights();
+        if (capped) setSearchStatus('命中过多，只显示前 ' + MAX_SEARCH_MATCHES + ' 处');
+        else setSearchStatus(state.search.matches.length
+          ? '共 ' + state.search.matches.length + ' 处命中' + (unreadable ? '，' + unreadable + ' 页无法读取文字' : '')
+          : (unreadable ? unreadable + ' 页无法读取文字；' : '') + '没有找到匹配内容');
+        if (state.search.active >= 0 && state.search.open) gotoSearchHit(state.search.active);
+      }
+
+      async function gotoSearchHit(i) {
+        const ms = state.search.matches;
+        if (!ms.length) return;
+        const n = ((i % ms.length) + ms.length) % ms.length;
+        const m = ms[n];
+        state.search.active = n;
+        const pi = state.pages.findIndex(function (p) { return p.id === m.pageId; });
+        if (pi < 0) return;
+        if (pi !== state.cur) await gotoPage(pi);   // 内部 renderCurrent 会重绘命中框
+        else renderSearchHighlights();
+        if (!state.pdf || state.search.active !== n || state.search.matches[n] !== m) return;
+        if (m.rects.length) centerStageOnRect(m.rects[0]);
+        updateSearchResults();
+      }
+
+      function searchStep(dir) {
+        if (!state.search.matches.length) {
+          if (state.search.query.trim()) performSearch(state.search.query);
+          return;
+        }
+        gotoSearchHit(state.search.active < 0 ? 0 : state.search.active + dir);
+      }
+
+      $('#btnSearch').addEventListener('click', openSearchPanel);
+      $('#btnSearchClose').addEventListener('click', closeSearchPanel);
+      $('#btnSearchPrev').addEventListener('click', function () { searchStep(-1); });
+      $('#btnSearchNext').addEventListener('click', function () { searchStep(1); });
+      $('#searchInput').addEventListener('input', function (e) { scheduleSearch(e.target.value); });
+      $('#searchInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); searchStep(e.shiftKey ? -1 : 1); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSearchPanel(); }
+      });
+      $('#searchResults').addEventListener('click', function (e) {
+        const b = e.target.closest ? e.target.closest('.sp-item') : null;
+        if (b) gotoSearchHit(Number(b.dataset.hit));
+      });
 
       /* 字体档案：除了字号与粗细，最影响「看起来一不一致」的是字体家族。
          family 取 pdf.js 的 fallbackName —— 它由 PDF 的 FontDescriptor 标志位
          （Serif / FixedPitch）推出，比按字体名硬猜可靠；name 只用于界面展示 */
       function fontMetaOf(jsPage, tc, fontName) {
-        let name = '', bold = false;
+        let name = '', bold = false, loaded = '';
         try {
           if (jsPage.commonObjs.has(fontName)) {
             const f = jsPage.commonObjs.get(fontName);
             name = String((f && f.name) || '');
             bold = !!(f && (f.bold || f.black));
+            // pdf.js 渲染页面时会用 FontFace 把嵌入字体注册进浏览器，
+            // 名字就是 loadedName —— 直接复用它渲染新字，任何 PDF 都通用
+            if (f && f.loadedName) loaded = String(f.loadedName);
           }
         } catch (e) { }
+        const fn = String(fontName || '');
+        if (!loaded && /^g_d\d+_f\d+/.test(fn)) loaded = fn;
         const st = (tc && tc.styles && tc.styles[fontName]) || {};
         const family = String(st.fontFamily || '');
         return {
           name: cleanFontName(name),
           family: family,
           kind: fontKindOf(family, name),
-          bold: bold || /bold|black|heavy|semibold|demi/i.test(name)
+          // pdf.js 的 f.bold 只认名字里带 "bold"，中文黑体/粗体、Medium、Semibold
+          // 这类粗字形会漏判成常规字重，补上常见写法，避免改完比原文细一号
+          bold: bold || /bold|black|heavy|semibold|demi|黑体|粗体|heiti|simhei|stheit/i.test(name),
+          cssName: loaded
         };
       }
 
@@ -1484,6 +2142,14 @@
 
       function hex2(v) { return Math.round(v).toString(16).padStart(2, '0'); }
       function rgbToHex(r, g, b) { return '#' + hex2(r) + hex2(g) + hex2(b); }
+      function blendHex(a, b, k) {      // k 为 b 的占比
+        const x = hexToRgb01(a), y = hexToRgb01(b);
+        return rgbToHex(
+          (x.r * (1 - k) + y.r * k) * 255,
+          (x.g * (1 - k) + y.g * k) * 255,
+          (x.b * (1 - k) + y.b * k) * 255
+        );
+      }
       function hexToRgb01(hex) {
         const h = String(hex || '#ffffff').replace('#', '');
         return {
@@ -1525,7 +2191,7 @@
           total++;
         }
         if (!total) return null;
-        return { map: map, total: total, data: data };
+        return { map: map, total: total, data: data, w: w, h: h };
       }
 
       function dominantColor(hist) {
@@ -1539,16 +2205,23 @@
       /* 一行字的「文字色 + 背景色」。背景取区域主色（文字背景有色时就是那个颜色，
          再用它当遮盖底色，才不会留白块）；文字色取离背景最远的墨色极值 ——
          亮底找更暗的、暗底找更亮的，深底白字和细笔画黑字都能取准 */
-      function sampleTextStyle(boxPdf) {
-        const hist = regionHistogram(boxPdf, 1.2);
+      function sampleTextStyle(boxPdf, opts) {
+        // 单个片段采样时向内收一点、不向外扩：中文与数字常紧挨着，
+        // pad 会把旁边片段的深色笔画采进来，数字就被染深一号
+        const box = opts && opts.inset ? {
+          x: boxPdf.x + 0.5, y: boxPdf.y + boxPdf.h * 0.1,
+          w: Math.max(1, boxPdf.w - 1), h: boxPdf.h * 0.8
+        } : boxPdf;
+        const hist = regionHistogram(box, opts && opts.pad != null ? opts.pad : 1.2);
         if (!hist) return null;
         const bg = dominantColor(hist);
         if (!bg) return null;
 
         // 框内主色可能被「字」抢走（白字最多时主色会变成白）。用框外一圈的颜色当先验：
         // 框内有和它接近的一档，就认这一档当底色
-        let bgColor = bg.hex;
-        const ring = ringVotes(boxPdf);
+        let bgColor = (opts && opts.bg) || bg.hex;
+        // 整行已采到底色时直接当先验，不必再对片段四周取样（那里就是邻段的字）
+        const ring = (opts && opts.bg) ? { mean: null } : ringVotes(boxPdf);
         if (ring.mean) {
           // 把「接近框外那一圈颜色」的档累加起来再取均值：渐变底不会有单档占多数，
           // 但邻近的若干档加起来就是底色区域
@@ -1562,27 +2235,26 @@
         const bgRgb = hexToRgb01(bgColor);
         const bgL = luminance(bgRgb.r * 255, bgRgb.g * 255, bgRgb.b * 255);
 
+        /* 取「离底色最远的 20% 墨色像素」的平均色：
+           旧算法按单个最暗像素定极值、再把极值 ±0.1 亮度内的像素平均，
+           极值被噪点带偏或笔画太细时都会把字色采浅/采灰，甚至取不到像素
+           落到红色默认色。分位数对噪点和抗锯齿都稳，也不会混入底色 */
         const d = hist.data;
-        const darker = bgL > 0.5;      // 亮底就往暗的方向找墨色
-        let extreme = null;
+        const ink = [];
         for (let i = 0; i < d.length; i += 4) {
           if (d[i + 3] < 12) continue;
           const l = luminance(d[i], d[i + 1], d[i + 2]);
-          if (Math.abs(l - bgL) < 0.22) continue;
-          if (extreme === null || (darker ? l < extreme : l > extreme)) extreme = l;
+          const dist = Math.abs(l - bgL);
+          if (dist < 0.22) continue;
+          ink.push({ r: d[i], g: d[i + 1], b: d[i + 2], dist: dist });
         }
         let fg = null;
-        if (extreme !== null) {
-          let r = 0, g = 0, b = 0, n = 0;
-          for (let i = 0; i < d.length; i += 4) {
-            if (d[i + 3] < 12) continue;
-            const l = luminance(d[i], d[i + 1], d[i + 2]);
-            if (Math.abs(l - bgL) < 0.22) continue;
-            if (Math.abs(l - extreme) > 0.1) continue;
-            r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-          }
-          // 墨色像素太少（这行几乎全是背景）就交给默认色
-          if (n >= 3) fg = rgbToHex(r / n, g / n, b / n);
+        if (ink.length) {
+          ink.sort(function (x, y) { return y.dist - x.dist; });
+          const k = Math.max(1, Math.ceil(ink.length * 0.2));
+          let r = 0, g = 0, b = 0;
+          for (let i = 0; i < k; i++) { r += ink[i].r; g += ink[i].g; b += ink[i].b; }
+          fg = rgbToHex(r / k, g / k, b / k);
         }
 
         // 「背景是否纯色」只在非墨色像素里看：字本身的墨色当然跟底色不同，
@@ -1594,11 +2266,80 @@
           bgLike += e.n;
           if (e.n > topN) topN = e.n;
         });
+        /* 视觉色：按「离底色的距离」加权平均整块像素。细笔画的原文大部分是
+           抗锯齿灰边，加权后就是偏灰的色；用较粗的本机字体重画时若仍用最暗
+           墨色（fg），看起来必然比原文深一号，visual 正好补掉这个差 */
+        let vr = 0, vg = 0, vb = 0, vw = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 12) continue;
+          const inkAmt = Math.abs(luminance(d[i], d[i + 1], d[i + 2]) - bgL);
+          if (inkAmt < 0.08) continue;
+          vr += d[i] * inkAmt; vg += d[i + 1] * inkAmt; vb += d[i + 2] * inkAmt;
+          vw += inkAmt;
+        }
+        const visual = vw ? rgbToHex(vr / vw, vg / vw, vb / vw) : fg;
         return {
           bg: bgColor,
           fg: fg,
+          visual: visual,
           uniform: !bgLike || topN / bgLike >= 0.8
         };
+      }
+
+      /* pdf.js 的字体名 / fallbackName 对很多 PDF 不可靠（子集字体、缺 FontDescriptor
+         标志），按元数据猜出来的字体家族常常和画面差一大截。这里反过来做：
+         把候选本机字体都按原片段宽度渲染一遍，与画布上原文字形的墨量图比 IoU，
+         选最像的那套家族与字重，替换字才不会整行换一副字形 */
+      const FONT_CANDIDATES = [
+        { kind: 'sans', bold: false }, { kind: 'sans', bold: true },
+        { kind: 'serif', bold: false }, { kind: 'serif', bold: true },
+        { kind: 'mono', bold: false }, { kind: 'mono', bold: true }
+      ];
+
+      function matchFontStyle(boxPdf, text, fontSize) {
+        if (!text || !boxPdf.w) return null;
+        const hist = regionHistogram(boxPdf, 0);
+        if (!hist || hist.w < 4 || hist.h < 4) return null;
+        const bg = dominantColor(hist);
+        if (!bg) return null;
+        const b = hexToRgb01(bg.hex);
+        const bgL = luminance(b.r * 255, b.g * 255, b.b * 255);
+        const d = hist.data, w = hist.w, h = hist.h;
+        const ref = new Uint8Array(w * h);
+        let inkPx = 0;
+        for (let k = 0; k < w * h; k++) {
+          const i = k * 4;
+          if (d[i + 3] < 12) continue;
+          const amt = Math.abs(luminance(d[i], d[i + 1], d[i + 2]) - bgL);
+          if (amt > 0.25) { ref[k] = 1; inkPx++; }
+        }
+        if (inkPx < 3) return null;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const cx = c.getContext('2d', { willReadFrequently: true });
+        if (!cx) return null;
+        // 画布像素 = PDF 点数 × scale × dpr，直接用实测宽高反推，避免两端不一致
+        const fpx = fontSize * (w / boxPdf.w);
+        let best = null;
+        FONT_CANDIDATES.forEach(function (cand) {
+          cx.setTransform(1, 0, 0, 1, 0, 0);
+          cx.clearRect(0, 0, w, h);
+          cx.font = (cand.bold ? '700 ' : '400 ') + fpx + 'px ' + fontStackFor({ kind: cand.kind });
+          const mw = cx.measureText(text).width || w;
+          cx.setTransform(w / mw, 0, 0, 1, 0, 0);   // 统一拉到原片段宽度再比
+          cx.fillStyle = '#000';
+          cx.textBaseline = 'alphabetic';
+          cx.fillText(text, 0, h * 0.78);           // 基线：盒顶往下 0.78 行高
+          const out = cx.getImageData(0, 0, w, h).data;
+          let inter = 0, uni = 0;
+          for (let k = 0; k < w * h; k++) {
+            const a = ref[k], v = out[k * 4 + 3] / 255 > 0.35 ? 1 : 0;
+            inter += a & v; uni += a | v;
+          }
+          const score = uni ? inter / uni : 0;
+          if (!best || score > best.score) best = { kind: cand.kind, bold: cand.bold, score: score };
+        });
+        return best;
       }
 
       /* 涂白块手动取底色：取矩形四周一圈（不含块内被盖的字）的主色 */
@@ -1653,22 +2394,162 @@
         else a.shieldColor = color;
       }
 
-      /* 内容比白块宽时按比例缩字号：宁可字小一点，也不许挤出白块压到下一行 */
+      /* 行内各片段（中文/数字常不同字体）各自的样式。
+         segText 是分段区间对应的文本；编辑后由 remapSegments 重映射区间并同步它，
+         所以「改过文字」也能保留数字自己的字体/字重/颜色。
+         只有手动调过字号、粗体、颜色或字体家族时，才退回整段统一样式 */
+      function segmentsFor(a) {
+        if (!a || !a.segments || a.text !== a.segText) return null;
+        // autoFontSize 是 fitShieldText 自动缩的字号，不算「手动改样式」
+        const baseFs = typeof a.autoFontSize === 'number' ? a.autoFontSize : a.srcFontSize;
+        if (typeof baseFs === 'number' && a.fontSize !== baseFs) return null;
+        if (typeof a.srcBold === 'boolean' && !!a.bold !== !!a.srcBold) return null;
+        if (typeof a.srcColor === 'string' && a.color !== a.srcColor) return null;
+        if ((a.kind || 'sans') !== (a.kindAuto || 'sans')) return null;
+        return a.segments;
+      }
+
+      /* 编辑文字后把片段区间映射到新文本：公共前缀/后缀各自继承原片段，
+         中间替换区整体归到替换起点所在的片段。逐字符继承再合并连续同片段，
+         保证区间不重不漏地覆盖新文本；宽度按新内容用同一套字体重新量 */
+      function remapSegments(segs, oldText, newText) {
+        const n = oldText.length, m = newText.length;
+        if (!m) return [];
+        let pre = 0;
+        while (pre < n && pre < m && oldText[pre] === newText[pre]) pre++;
+        let suf = 0;
+        while (suf < n - pre && suf < m - pre && oldText[n - 1 - suf] === newText[m - 1 - suf]) suf++;
+        const newEnd = m - suf, delta = m - n;
+        const ownerAt = function (i) {
+          for (let k = 0; k < segs.length; k++) if (i >= segs[k].s && i < segs[k].e) return k;
+          return -1;
+        };
+        // 替换区继承「被替换的第一个字」所在片段：改数字就该继续用数字样式；
+        // 在行尾追加（pre 已越界）时退回到末尾片段
+        let host = ownerAt(pre);
+        if (host < 0) host = ownerAt(Math.max(0, pre - 1));
+        if (host < 0) host = ownerAt(n - suf);
+        if (host < 0) host = 0;
+        const mc = measureCtx();
+        const out = [], origIdx = new Array(m);
+        let start = 0, owner = -1;
+        const flush = function (end) {
+          if (end <= start || owner < 0 || !segs[owner]) { start = end; return; }
+          const sg = segs[owner];
+          mc.font = fontWeightOf(sg) + ' ' + sg.fontSize + 'px ' + fontStackFor({ kind: sg.kind, fontName: sg.fontName, cssFont: sg.cssFont });
+          // 连续且完整继承旧字符的片段 = 一个字没动，不该被遮盖重画
+          let kept = true;
+          for (let i = start; i < end; i++) {
+            if (origIdx[i] < 0 || (i > start && origIdx[i] !== origIdx[i - 1] + 1)) { kept = false; break; }
+          }
+          out.push(Object.assign({}, sg, {
+            s: start, e: end,
+            w: Math.max(1, mc.measureText(newText.slice(start, end)).width),
+            src: kept ? oldText.slice(origIdx[start], origIdx[end - 1] + 1) : '',
+            changed: !kept
+          }));
+          start = end;
+        };
+        for (let i = 0; i < m; i++) {
+          const o = i < pre ? ownerAt(i)
+            : i >= newEnd ? ownerAt(i - delta)
+              : host;
+          origIdx[i] = i < pre ? i : i >= newEnd ? i - delta : -1;
+          if (o !== owner) { flush(i); owner = o; }
+        }
+        flush(m);
+        return out;
+      }
+
+      function segmentPiece(a, sg) {
+        return {
+          text: a.text.slice(sg.s, sg.e),
+          fontSize: sg.fontSize, color: sg.color, bold: sg.bold,
+          kind: sg.kind, fontName: sg.fontName || '', w: sg.w,
+          native: !!sg.native, cssFont: sg.cssFont || ''
+        };
+      }
+
+      /* 改长了才按比例缩字号，改短了要能回到原字号。
+         基准必须是「原文用同一套目标字体量出的宽度」而不是白块绝对宽度：
+         本机字体与原文字体度量不同，拿绝对值量会连没改的原文一起缩小 */
       function fitShieldText(a) {
         if (!a.shield || !a.text || a.w < 4) return false;
         if (/\n/.test(a.text)) return false;
+        // 属性面板手动设过字号就别自动缩，否则改文字时会把用户设的值覆盖掉
+        const lastFs = typeof a.autoFontSize === 'number' ? a.autoFontSize : a.srcFontSize;
+        if (typeof lastFs === 'number' && Math.abs(a.fontSize - lastFs) > 0.05) return false;
+        const base = typeof a.srcFontSize === 'number' ? a.srcFontSize : a.fontSize;
+        const src = typeof a.srcText === 'string' ? a.srcText : a.text;
         const mc = measureCtx();
-        mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + fontStackFor(a);
+        const fontAt = (s) => fontWeightOf(a) + ' ' + s + 'px ' + fontStackFor(a);
+        mc.font = fontAt(base);
+        const srcW = mc.measureText(src).width;
+        const room = Math.max(srcW, a.w * 0.97);   // 原文在 PDF 里就是这个宽度，不该被判为超宽
+        const curW = mc.measureText(a.text).width;
+        let fs = curW > room && curW > 0 ? Math.max(5, Math.round(base * room / curW * 10) / 10) : base;
+        // 换字体家族或改长后仍不许挤出这一行
+        mc.font = fontAt(fs);
         const w = mc.measureText(a.text).width;
-        if (w <= a.w * 0.97) return false;
-        const fs = Math.max(5, Math.round(a.fontSize * ((a.w * 0.97) / w) * 10) / 10);
-        if (fs >= a.fontSize - 0.05) return false;
+        if (w > room) fs = Math.max(5, Math.round(fs * room / w * 10) / 10);
+        if (Math.abs(fs - a.fontSize) < 0.05) return false;
+        const prev = a.fontSize;
         a.fontSize = fs;
+        a.autoFontSize = fs;
+        // 分段样式跟着等比缩：否则改长了字，数字会退回整段样式又变粗变深
+        const segs = segmentsFor(a);
+        if (segs) {
+          const k = fs / prev;
+          segs.forEach(function (sg) { sg.fontSize *= k; sg.w *= k; });
+        }
         if (typeof a.baseY === 'number') {
           a.h = fs * LH;
           a.y = a.baseY - fs * 0.5;   // 顶边重算，基线仍压在原来的基线上
         }
         return true;
+      }
+
+      /* pdf.js 会把一行里换字体的片段切成多个 item（中文宋体 + 数字 Helvetica 很常见）。
+         只改命中的那一个，数字就原样留着，跟新字并排时粗细、颜色深浅都对不上。
+         把同一基线、同字号、连续无大间隙的片段合成一个可编辑单元 */
+      function mergeLineItems(items, it) {
+        const gap = Math.max(2.5, it.fontSize * 0.9);
+        const line = items.filter(function (o) {
+          return o !== it
+            && Math.abs(o.baseY - it.baseY) <= Math.max(1.2, it.fontSize * 0.35)
+            && Math.abs(o.fontSize - it.fontSize) <= 0.6;
+        }).sort(function (x, y) { return x.x0 - y.x0; });
+        const picked = [it];
+        [-1, 1].forEach(function (dir) {
+          let edge = it;
+          while (true) {
+            let next = null;
+            for (let i = 0; i < line.length; i++) {
+              const o = line[i];
+              if (picked.indexOf(o) >= 0) continue;
+              if (dir < 0) {
+                if (o.x1 > edge.x0 + 0.5 || edge.x0 - o.x1 > gap) continue;
+                if (!next || o.x1 > next.x1) next = o;
+              } else {
+                if (o.x0 < edge.x1 - 0.5 || o.x0 - edge.x1 > gap) continue;
+                if (!next || o.x0 < next.x0) next = o;
+              }
+            }
+            if (!next) break;
+            picked.push(next);
+            edge = next;
+          }
+        });
+        picked.sort(function (x, y) { return x.x0 - y.x0; });
+        return {
+          str: picked.map(function (o) { return o.str; }).join(''),
+          x0: Math.min.apply(null, picked.map(function (o) { return o.x0; })),
+          x1: Math.max.apply(null, picked.map(function (o) { return o.x1; })),
+          y0: Math.min.apply(null, picked.map(function (o) { return o.y0; })),
+          y1: Math.max.apply(null, picked.map(function (o) { return o.y1; })),
+          baseY: it.baseY, fontSize: it.fontSize, bold: it.bold, font: it.font,
+          items: picked
+        };
       }
 
       async function retextAt(pt) {
@@ -1687,60 +2568,114 @@
           toast('这里没有已排好的文字；要新写一段请用「文字」工具', 'warn');
           return;
         }
+        const unit = mergeLineItems(items, it);
         // 同一处已经有贴合批注：直接接着改，不重复生成白块
         const exist = currentAnnots().find(function (a) {
           return a.type === 'text' && a.shieldBox
-            && Math.abs(a.shieldBox.x - (it.x0 - 1.2)) < 2.5
-            && Math.abs(a.shieldBox.y - (it.y0 - 0.8)) < 2.5;
+            && Math.abs(a.shieldBox.x - (unit.x0 - 1.2)) < 2.5
+            && Math.abs(a.shieldBox.y - (unit.y0 - 0.8)) < 2.5;
         });
         if (exist) {
           select(exist.id);
           editTextEl(exist, annoEl(exist.id), false, true);
           return;
         }
-        const fs = it.fontSize;
-        const style = sampleTextStyle({ x: it.x0, y: it.y0, w: it.x1 - it.x0, h: it.y1 - it.y0 });
-        const color = (style && style.fg) || state.defaults.color;
+        const fs = unit.fontSize;
+        const style = sampleTextStyle({ x: unit.x0, y: unit.y0, w: unit.x1 - unit.x0, h: unit.y1 - unit.y0 });
+        const color = (style && (style.visual || style.fg)) || state.defaults.color;
         // 背景有色（色块标题、表格表头、标签底色）时，遮盖块要用采到的背景色，否则会留一块白
         const shieldColor = (style && style.bg) || '#ffffff';
-        const sbW = (it.x1 - it.x0) + 2.4;
+        const sbW = (unit.x1 - unit.x0) + 2.4;
         // 白块向下扩展的底线：下一行正文的顶边。改长了换行也不会把下面的字压掉
         let floor = null;
+        const merged = new Set(unit.items);
         items.forEach(function (o) {
-          if (o === it) return;
-          if (o.y1 >= it.y0 - 0.5) return;
-          if (o.x1 <= it.x0 + 1 || o.x0 >= it.x1 - 1) return;
+          if (merged.has(o)) return;
+          if (o.y1 >= unit.y0 - 0.5) return;
+          if (o.x1 <= unit.x0 + 1 || o.x0 >= unit.x1 - 1) return;
           const top = o.y1 + 1.5;
           if (floor === null || top > floor) floor = top;
         });
+        // 等 pdf.js 注册的嵌入字体加载完（已渲染过的页面通常已就绪）
+        await prepareEmbeddedFonts(unit.items);
+        // 每个片段单独取色：优先复用它自己的 PDF 嵌入字体（浏览器已注册），
+        // 没有嵌入字体时再按画面反推最接近的本机字体；w 用片段原文宽度，绘制时按此累加 x
+        const segments = [];
+        let cursor = 0, firstMatch = null;
+        unit.items.forEach(function (o) {
+          const segBox = { x: o.x0, y: o.y0, w: o.x1 - o.x0, h: o.y1 - o.y0 };
+          const st = sampleTextStyle(segBox, { pad: 0, inset: true, bg: shieldColor });
+          const css = (o.font && o.font.cssName) || '';
+          const native = !!css && hasBrowserFont(css);
+          let segKind, segBold, segColor, segFontName, matched = null;
+          if (native) {
+            // 原字体本身就是字形；DOM 文字比 canvas 略重，颜色在真实墨色里
+            // 掺一点视觉灰，避免重画后看起来更深一号
+            segKind = (o.font && o.font.kind) || 'sans';
+            segBold = o.bold;
+            segColor = (st && st.fg) ? blendHex(st.fg, st.visual || st.fg, 0.35)
+              : ((st && st.visual) || color);
+            segFontName = '';
+          } else {
+            matched = matchFontStyle(segBox, o.str, o.fontSize);
+            if (!firstMatch && matched) firstMatch = matched;
+            segKind = matched ? matched.kind : (o.font && o.font.kind) || 'sans';
+            segBold = matched ? matched.bold : o.bold;
+            segColor = (st && (st.visual || st.fg)) || color;
+            // 已按画面选定本机字体，就不再强套 PDF 里的（子集）字体名
+            segFontName = matched ? '' : (o.font && o.font.name) || '';
+          }
+          const w = Math.max(1, o.x1 - o.x0);
+          segments.push({
+            s: cursor, e: cursor + o.str.length,
+            kind: segKind,
+            bold: segBold,
+            fontSize: o.fontSize,
+            color: segColor,
+            w: w, sw: w,
+            src: o.str, changed: false,
+            fontName: segFontName,
+            native: native,
+            cssFont: native ? css : ''
+          });
+          cursor += o.str.length;
+        });
+        const first = segments[0] || null;
         const a = {
           id: uid(), type: 'text',
-          x: it.x0 - 0.5,
+          segments: segments,
+          x: unit.x0 - 0.5,
           // 导出时基线 = 顶边 - 0.95·字号，反推顶边才能让新字正好压在原来的基线上
-          y: it.baseY - fs * 0.5,
+          y: unit.baseY - fs * 0.5,
           w: Math.max(24, sbW - 2),
           h: fs * LH,
-          text: it.str,
+          text: unit.str,
           fontSize: fs,
-          color: color,
-          bold: it.bold,
-          kind: (it.font && it.font.kind) || 'sans',
-          kindAuto: (it.font && it.font.kind) || 'sans',
-          fontName: (it.font && it.font.name) || '',
-          baseY: it.baseY,
+          color: first ? first.color : color,
+          bold: first ? first.bold : unit.bold,
+          kind: first ? first.kind : ((unit.font && unit.font.kind) || 'sans'),
+          kindAuto: first ? first.kind : ((unit.font && unit.font.kind) || 'sans'),
+          fontName: first ? first.fontName : ((unit.font && unit.font.name) || ''),
+          native: first ? !!first.native : false,
+          cssFont: first ? first.cssFont : '',
+          cssFontAuto: first ? first.cssFont : '',
+          fontNameAuto: first ? first.fontName : '',
+          baseY: unit.baseY,
           shield: true,
           shieldColor: shieldColor,
           shieldFloor: floor === null ? undefined : floor,
           shieldBox: {
-            x: it.x0 - 1.2,
-            y: it.y0 - 0.8,
+            x: unit.x0 - 1.2,
+            y: unit.y0 - 0.8,
             w: sbW,
-            h: (it.y1 - it.y0) + 1.6
+            h: (unit.y1 - unit.y0) + 1.6
           }
         };
-        fitShieldText(a);
-        // 记住原始状态：改完若与原文完全一致，就当作没改过
+        // 记住原始状态：改完若与原文完全一致，就当作没改过。
+        // 这里不做 fitShieldText：原文在原字体下本来就没超白块，
+        // 用本机字体去量会把它无端缩小，看着就比周围的字小一号
         a.srcText = a.text;
+        a.segText = a.text;
         a.srcFontSize = a.fontSize;
         a.srcColor = a.color;
         a.srcBold = a.bold;
@@ -1803,6 +2738,11 @@
           const txt = (el.innerText || '').replace(/\u00a0/g, ' ').replace(/\n+$/, '');
           a.text = txt;
           el.dataset.empty = txt ? '0' : '1';
+          // 编辑后把片段区间映射到新文字，未改动的部分继续用自己的字体/字重/颜色
+          if (a.segments && typeof a.segText === 'string' && txt !== a.segText) {
+            a.segments = remapSegments(a.segments, a.segText, txt);
+            a.segText = txt;
+          }
           // 清空，或者对着原文点了一下没做任何改动：都不留痕迹
           const untouched = a.shield && typeof a.srcText === 'string'
             && txt === a.srcText && a.fontSize === a.srcFontSize
@@ -1856,6 +2796,7 @@
 
         ov.addEventListener('pointerdown', function (e) {
           if (!state.pdf) return;
+          if (state.tool === 'pick') return;   // 选取文本交给原生选区，不落任何批注
           const target = e.target.closest ? e.target.closest('.anno') : null;
 
           if (target) {
@@ -1946,10 +2887,13 @@
             if (by0 !== null) a.baseY = by0 + dy;
             const sh = $('#overlay').querySelector('.anno-shield[data-shield-for="' + a.id + '"]');
             if (sh) {
-              const sbb = pdfToBBox(state.vp, shieldRect(a));
-              sh.style.left = sbb.left + 'px';
-              sh.style.top = sbb.top + 'px';
-              sh.style.height = Math.max(2, sbb.h) + 'px';
+              const sr = shieldRect(a);
+              if (sr) {
+                const sbb = pdfToBBox(state.vp, sr);
+                sh.style.left = sbb.left + 'px';
+                sh.style.top = sbb.top + 'px';
+                sh.style.height = Math.max(2, sbb.h) + 'px';
+              }
             }
           }
         };
@@ -2201,11 +3145,24 @@
         } else if (!a) return;
         else if (prop === 'text') {
           a.text = t.value;
+          // 属性面板也是「改原文」的入口，同样要重映射分段，否则数字会被整段样式带粗带深
+          if (a.segments && typeof a.segText === 'string' && a.text !== a.segText) {
+            a.segments = remapSegments(a.segments, a.segText, a.text);
+            a.segText = a.text;
+          }
+          fitShieldText(a);
+          renderAnnots();
+          syncTextHeight(a);
           renderAnnots();
           syncThumbState();
           return;
         } else if (prop === 'kind') {
-          a.kind = t.value === 'auto' ? (a.kindAuto || 'sans') : t.value;
+          const auto = t.value === 'auto';
+          a.kind = auto ? (a.kindAuto || 'sans') : t.value;
+          // 选回「自动」恢复原嵌入字体；手动挑家族则让本机栈生效
+          a.cssFont = auto ? (a.cssFontAuto || '') : '';
+          a.native = auto && !!a.cssFont;
+          a.fontName = auto ? (a.fontNameAuto || '') : '';
           state.defaults.kind = a.kind;
           if (a._editing) {
             // 编辑中不能整层重绘：会把这个 contenteditable 元素换掉，光标和未提交的内容一起丢
@@ -2296,7 +3253,7 @@
           const before = snapshot();
           let c = '#ffffff';
           if (kind === 'sampleBg') {
-            const got = a.type === 'white' ? sampleSurroundBg(rectOf(a)) : (sampleTextStyle(shieldRect(a)) || {}).bg;
+            const got = a.type === 'white' ? sampleSurroundBg(rectOf(a)) : (sampleTextStyle(shieldRect(a) || a.shieldBox) || {}).bg;
             if (!got) { toast('这一带取不到底色，请手动选一个', 'warn'); return; }
             c = got;
           }
@@ -2312,6 +3269,8 @@
         } else if (kind === 'bold') {
           if (a.type !== 'text') return;
           a.bold = !a.bold;
+          // 手动切粗体时别再用「嵌入字体强制 400」的规则，让 700/400 生效
+          a.native = false;
           renderAnnots();
           renderProps();
         } else if (kind === 'replaceImg') {
@@ -2366,6 +3325,8 @@
         await renderCurrent();
         await refreshRail();
         updateUI();
+        // 删页/调序/加空白页后结果按当前页序重排，跳过已删除与空白页
+        if (state.search.open && state.search.query) performSearch(state.search.query);
       }
 
       /* ═══════════════ 导出 ═══════════════ */
@@ -2403,13 +3364,14 @@
         return lines.length ? lines : [''];
       }
 
-      function drawTextOnCanvas(ctx, a, b, scale) {
+      function drawTextOnCanvas(ctx, a, b, scale, noWrap) {
         const fs = a.fontSize * scale;
         ctx.save();
-        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + fontStackFor(a);
+        ctx.font = fontWeightOf(a) + ' ' + fs + 'px ' + fontStackFor(a);
         ctx.fillStyle = a.color;
         ctx.textBaseline = 'top';
-        const lines = layoutLines(ctx, a.text, Math.max(8, b.w));
+        // 分段绘制时每段本来就是原文的一行，按片段宽度折行会把数字拆成两行
+        const lines = noWrap ? [String(a.text || '')] : layoutLines(ctx, a.text, Math.max(8, b.w));
         const lh = fs * LH;
         for (let i = 0; i < lines.length; i++) {
           ctx.fillText(lines[i], b.left, b.top + i * lh);
@@ -2432,11 +3394,24 @@
           } else if (a.type === 'text') {
             // 贴合块要先把原文那块底色铺上，否则整页转图时新旧两行字会叠在一起
             if (a.shield && a.shieldBox) {
-              const sb = pdfToBBox(vp, shieldRect(a));
-              ctx.fillStyle = annoBg(a);
-              ctx.fillRect(sb.left, sb.top, sb.w, sb.h);
+              const sr = shieldRect(a);
+              if (sr) {
+                const sb = pdfToBBox(vp, sr);
+                ctx.fillStyle = annoBg(a);
+                ctx.fillRect(sb.left, sb.top, sb.w, sb.h);
+              }
             }
-            drawTextOnCanvas(ctx, a, b, scale);
+            const segs = segmentsFor(a);
+            if (segs) {
+              let dx = 0;
+              segs.forEach(function (sg) {
+                if (sg.changed) {
+                  const bb = { left: b.left + dx, top: b.top, w: sg.w * scale, h: b.h };
+                  drawTextOnCanvas(ctx, segmentPiece(a, sg), bb, scale, true);
+                }
+                dx += sg.w * scale;
+              });
+            } else drawTextOnCanvas(ctx, a, b, scale);
           }
         });
       }
@@ -2520,6 +3495,38 @@
         };
       }
 
+      /* 画一段文字：普通拉丁走标准字体矢量，CJK 或使用 PDF 嵌入字体时走高清图；
+         piece 可以是整段批注，也可以是 segmentsFor 拆出来的单个片段 */
+      async function drawTextPiece(out, page, fontPool, mc, piece, x, top, width, noWrap) {
+        if (!piece.text) return;
+        const hex = String(piece.color || '#000000').replace('#', '');
+        const col = rgb(
+          parseInt(hex.slice(0, 2), 16) / 255,
+          parseInt(hex.slice(2, 4), 16) / 255,
+          parseInt(hex.slice(4, 6), 16) / 255
+        );
+        // 用了 PDF 嵌入字体时，pdf-lib 标准字体还原不了原字形，统一转图嵌入
+        if (isLatin(piece.text) && !piece.cssFont) {
+          // 按原文家族取最接近的标准字体：Arial↔Helvetica、Times↔Times-Roman 度量兼容
+          const lf = await fontPool(piece.kind, piece.bold);
+          mc.font = fontWeightOf(piece) + ' ' + piece.fontSize + 'px ' + fontStackFor(piece);
+          const lines = noWrap ? [String(piece.text)] : layoutLines(mc, piece.text, Math.max(8, width));
+          const lh = piece.fontSize * LH;
+          lines.forEach((ln, li) => {
+            if (!ln) return;
+            page.drawText(ln, {
+              x: x, y: top - li * lh - piece.fontSize * 0.95,
+              size: piece.fontSize, font: lf, color: col
+            });
+          });
+        } else {
+          // 中日韩等字符 / 嵌入字体：以高清图嵌入，避免字体缺失或字形走样
+          const png = await textToPng(Object.assign({}, piece, { w: width }), 4, noWrap);
+          const img = await out.embedPng(png.dataUrl);
+          page.drawImage(img, { x: x, y: top - png.h, width: width, height: png.h });
+        }
+      }
+
       async function drawAnnotsOnPdfPage(out, page, annots, fontPool, mc) {
         for (let k = 0; k < annots.length; k++) {
           const a = annots[k];
@@ -2538,35 +3545,23 @@
           } else if (a.type === 'text' && a.text) {
             if (a.shield && a.shieldBox) {
               const sb = shieldRect(a);
-              const f = hexToRgb01(annoBg(a));
-              page.drawRectangle({ x: sb.x, y: sb.y, width: sb.w, height: sb.h, color: rgb(f.r, f.g, f.b) });
+              if (sb) {
+                const f = hexToRgb01(annoBg(a));
+                page.drawRectangle({ x: sb.x, y: sb.y, width: sb.w, height: sb.h, color: rgb(f.r, f.g, f.b) });
+              }
             }
-            const hex = a.color.replace('#', '');
-            const col = rgb(
-              parseInt(hex.slice(0, 2), 16) / 255,
-              parseInt(hex.slice(2, 4), 16) / 255,
-              parseInt(hex.slice(4, 6), 16) / 255
-            );
-            if (isLatin(a.text)) {
-              // 按原文家族取最接近的标准字体：Arial↔Helvetica、Times↔Times-Roman 度量兼容，
-              // 换字后行宽基本不变，不会出现「字变了、段落跟着挤」的观感
-              const lf = await fontPool(a.kind, a.bold);
-              mc.font = (a.bold ? '700 ' : '400 ') + a.fontSize + 'px ' + fontStackFor(a);
-              const lines = layoutLines(mc, a.text, Math.max(8, r.w));
-              const lh = a.fontSize * LH;
-              const top = r.y + r.h;
-              lines.forEach((ln, li) => {
-                if (!ln) return;
-                page.drawText(ln, {
-                  x: r.x, y: top - li * lh - a.fontSize * 0.95,
-                  size: a.fontSize, font: lf, color: col
-                });
-              });
+            const top = r.y + r.h;
+            const segs = segmentsFor(a);
+            if (segs) {
+              let x = r.x;
+              for (let si = 0; si < segs.length; si++) {
+                if (segs[si].changed) {
+                  await drawTextPiece(out, page, fontPool, mc, segmentPiece(a, segs[si]), x, top, segs[si].w, true);
+                }
+                x += segs[si].w;
+              }
             } else {
-              // 中日韩等字符：以高清图嵌入，避免字体缺失
-              const png = await textToPng(a, 4);
-              const img = await out.embedPng(png.dataUrl);
-              page.drawImage(img, { x: r.x, y: r.y + r.h - png.h, width: r.w, height: png.h });
+              await drawTextPiece(out, page, fontPool, mc, a, r.x, top, r.w);
             }
           }
         }
@@ -2678,23 +3673,24 @@
         }
       }
 
-      function textToPng(a, factor) {
+      function textToPng(a, factor, noWrap) {
         const scale = factor || 4;
         const fs = a.fontSize * scale;
         const w = Math.max(8, a.w) * scale;
         const tmp = document.createElement('canvas');
         const ctx = tmp.getContext('2d');
-        ctx.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + fontStackFor(a);
-        const lines = layoutLines(ctx, a.text, w);
+        ctx.font = fontWeightOf(a) + ' ' + fs + 'px ' + fontStackFor(a);
+        const lines = noWrap ? [String(a.text || '')] : layoutLines(ctx, a.text, w);
         const lh = fs * LH;
         const h = Math.max(lh, lines.length * lh) + 2;
         tmp.width = Math.ceil(w) + 2;
         tmp.height = Math.ceil(h);
         const c2 = tmp.getContext('2d');
-        c2.font = (a.bold ? '700 ' : '400 ') + fs + 'px ' + fontStackFor(a);
+        c2.font = fontWeightOf(a) + ' ' + fs + 'px ' + fontStackFor(a);
         c2.fillStyle = a.color;
-        c2.textBaseline = 'top';
-        lines.forEach((ln, i) => c2.fillText(ln, 0, i * lh));
+        // 基线放在图片顶边往下 0.95·字号，与矢量 drawText 的 y = top - 0.95·字号 对齐
+        c2.textBaseline = 'alphabetic';
+        lines.forEach((ln, i) => c2.fillText(ln, 0, i * lh + fs * 0.95));
         return { dataUrl: tmp.toDataURL('image/png'), w: tmp.width / scale, h: tmp.height / scale };
       }
 
@@ -2724,6 +3720,9 @@
         $('#btnZoomIn').disabled = !has;
         $('#btnZoomOut').disabled = !has;
         $('#btnFit').disabled = !has;
+        $('#btnSearch').disabled = !has;
+        $('#btnCopySel').disabled = !has;
+        $('#btnCopyPage').disabled = !has;
         $$('[data-act="pgPrev"],[data-act="pgNext"],[data-act="pgDel"],[data-act="pgAdd"]').forEach((b) => { b.disabled = !has; });
         const exp = document.querySelector('[data-act="export"]');
         if (exp && !exp.dataset.busy) exp.disabled = !has;
@@ -2747,6 +3746,12 @@
       }
 
       /* ═══════════════ 事件绑定 ═══════════════ */
+      $('#btnCopySel').addEventListener('pointerdown', function () {
+        // pointerdown 抢在焦点变化/选区丢失之前
+        copyText(selectedText() || state.lastSelectionText, '已复制选中文字');
+      });
+      $('#btnCopyPage').addEventListener('click', copyCurrentPageText);
+
       $('#btnOpen').addEventListener('click', () => $('#fileInput').click());
       $('#btnPick').addEventListener('click', (e) => { e.stopPropagation(); $('#fileInput').click(); });
       $('#emptyState').addEventListener('click', function (e) {
@@ -2927,6 +3932,8 @@
             return;
           }
           if (pts.size > 2) return;
+          // 选取文本模式下让原生框选生效：不平移、不 preventDefault（双指捏合在上面已放行）
+          if (state.tool === 'pick') { mode = 'none'; return; }
 
           // 点在批注上（正在改字时尤其重要）：鼠标拖是在选词、拖动是在改位置，不能当成平移
           const hit = e.target;
@@ -3104,6 +4111,12 @@
         const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
         const mod = e.ctrlKey || e.metaKey;
 
+        // Ctrl/⌘+F 要抢在浏览器自带查找之前，焦点在别的输入框里也能打开
+        if (mod && e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          openSearchPanel();
+          return;
+        }
         if (mod && e.key.toLowerCase() === 'z') {
           if (typing) return;
           e.preventDefault();
@@ -3124,6 +4137,7 @@
           return;
         }
         if (e.key === 'Escape') {
+          if (state.search.open) { closeSearchPanel(); return; }
           if (state.sel) select(null);
           else if (state.tool !== 'select') setTool('select');
           return;
@@ -3144,8 +4158,10 @@
           return;
         }
 
+        if (mod) return;              // Ctrl+S 之类不能误当工具快捷键
         const k = e.key.toLowerCase();
         if (k === 'v') setTool('select');
+        else if (k === 's') setTool('pick');
         else if (k === 'r') setTool('retext');
         else if (k === 't') setTool('text');
         else if (k === 'w') setTool('whiteout');
